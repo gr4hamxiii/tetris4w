@@ -177,6 +177,41 @@ let activeDirection = null;
 let combo = -1;
 let lastActionWasRotation = false;
 
+let blitzBestScore = 0;
+let blitzLastWarningSecond = null;
+
+let comboBestRecord = 0;
+
+try {
+
+    comboBestRecord = Number(
+        localStorage.getItem("tetris4wBestCombo")
+    ) || 0;
+
+} catch (error) {
+
+    comboBestRecord = 0;
+
+}
+
+try {
+    blitzBestScore = Number(
+        localStorage.getItem("tetris4wBlitzBestScore")
+    ) || 0;
+} catch (error) {
+    blitzBestScore = 0;
+}
+
+let sprintBestTime = 0;
+
+try {
+    sprintBestTime = Number(
+        localStorage.getItem("tetris4wSprintBestTime")
+    ) || 0;
+} catch (error) {
+    sprintBestTime = 0;
+}
+
 const SPIN_NAMES = {
     T: "T-SPIN",
     Z: "Z-SPIN",
@@ -205,7 +240,9 @@ const DEFAULT_SETTINGS = {
         rotateCCW: "KeyZ",
         hardDrop: "Space",
         hold: "KeyC",
-        pause: "KeyP"
+        pause: "KeyP",
+        restart: "KeyR",
+        mainMenu: "Escape"
     }
 };
 
@@ -219,6 +256,57 @@ let settingsOpen = false;
 let resumeAfterSettings = false;
 let listeningAction = null;
 let draftKeys = {};
+
+let currentMode = "marathon";
+
+const GAME_MODES = {
+    marathon: {
+        name: "MARATHON",
+        color: "#a78bfa",
+        targetLines: null,
+        timeLimit: null,
+        fixedGravity: false,
+        comboChallenge: false
+    },
+
+    sprint: {
+        name: "100-LINE SPRINT",
+        color: "#22d3ee",
+        targetLines: 100,
+        timeLimit: null,
+        fixedGravity: true,
+        comboChallenge: false
+    },
+
+    blitz: {
+        name: "120-SECOND BLITZ",
+        color: "#facc15",
+        targetLines: null,
+        timeLimit: 120,
+        fixedGravity: false,
+        comboChallenge: false
+    },
+
+    combo: {
+        name: "COMBO CHALLENGE",
+        color: "#fb923c",
+        targetLines: null,
+        timeLimit: null,
+        fixedGravity: true,
+        comboChallenge: true
+    }
+};
+
+let modeTimer = null;
+let modeStartTime = 0;
+let modeElapsedTime = 0;
+let modeRemainingTime = 0;
+
+let modeCompleted = false;
+let modeEndReason = "";
+
+let comboChallengeStarted = false;
+let highestCombo = 0;
 
 
 const pressedKeys = new Set();
@@ -483,11 +571,17 @@ function updatePPS() {
 
 // Update Statistics
 function updateStats() {
+
     document.getElementById("score").textContent =
         score.toLocaleString();
 
+    const displayedHighScore =
+        currentMode === "blitz"
+            ? blitzBestScore
+            : highScore;
+
     document.getElementById("high-score").textContent =
-        highScore.toLocaleString();
+        displayedHighScore.toLocaleString();
 
     document.getElementById("level").textContent =
         level;
@@ -500,7 +594,7 @@ function updateStats() {
 function addScore(points) {
     score += points;
 
-    if (score > highScore) {
+    if (currentMode === "marathon" && score > highScore) {
         highScore = score;
 
         try {
@@ -996,10 +1090,18 @@ function render() {
     drawHold();
     drawNextQueue();
 
-    if (isGameOver) {
+    if (modeCompleted) {
+
+        drawModeComplete();
+
+    } else if (isGameOver) {
+
         drawGameOver();
+
     } else if (isPaused) {
+
         drawPaused();
+
     }
 }
 
@@ -1322,7 +1424,15 @@ function detectSpin() {
 // Lock Piece into Board
 function lockPiece() {
     if (!currentPiece) return;
+    if (
+        currentMode === "blitz" &&
+        getActiveGameTime() >= GAME_MODES.blitz.timeLimit
+    ) {
 
+        finishGameMode("time-up");
+
+        return;
+    }
     resetLockState();
 
     // Detect spin before merging the piece
@@ -1342,6 +1452,10 @@ function lockPiece() {
     piecesPlaced++;
     updatePPS();
     clearLines(spin);
+
+    if (checkModeObjective()) {
+        return;
+    }
 
     canHold = true;
 
@@ -1487,6 +1601,9 @@ function clearLines(spin = null) {
 
 // Update Level and Falling Speed
 function updateLevel() {
+    if (GAME_MODES[currentMode].fixedGravity) {
+    return;
+    }
     const newLevel = Math.floor(lines / 10) + 1;
 
     if (newLevel !== level) {
@@ -1500,6 +1617,8 @@ function updateLevel() {
 
         startGameLoop();
     }
+
+
 }
 
 // Automatic Falling
@@ -1673,11 +1792,269 @@ function drawPaused() {
     );
 }
 
+function saveSprintBestTime() {
+
+    if (currentMode !== "sprint") return false;
+
+    if (lines < GAME_MODES.sprint.targetLines) {
+        return false;
+    }
+
+    if (modeElapsedTime <= 0) return false;
+
+    if (
+        sprintBestTime === 0 ||
+        modeElapsedTime < sprintBestTime
+    ) {
+
+        sprintBestTime = modeElapsedTime;
+
+        try {
+            localStorage.setItem(
+                "tetris4wSprintBestTime",
+                sprintBestTime.toString()
+            );
+        } catch (error) {
+            console.warn("Unable to save Sprint record.");
+        }
+
+        return true;
+    }
+
+    return false;
+}
+
+function saveBlitzBestScore() {
+
+    if (currentMode !== "blitz") return false;
+
+    if (score <= blitzBestScore) return false;
+
+    blitzBestScore = score;
+
+    try {
+
+        localStorage.setItem(
+            "tetris4wBlitzBestScore",
+            blitzBestScore.toString()
+        );
+
+    } catch (error) {
+
+        console.warn("Unable to save Blitz record.");
+
+    }
+
+    updateStats();
+
+    return true;
+}
+
+function saveComboBestRecord() {
+
+    if (currentMode !== "combo") {
+        return false;
+    }
+
+    if (highestCombo <= comboBestRecord) {
+        return false;
+    }
+
+    comboBestRecord = highestCombo;
+
+    try {
+
+        localStorage.setItem(
+            "tetris4wBestCombo",
+            comboBestRecord.toString()
+        );
+
+    } catch (error) {
+
+        console.warn("Unable to save Combo record.");
+
+    }
+
+    return true;
+}
+
+function finishGameMode(reason = "completed") {
+
+    if (!gameRunning || modeCompleted) return;
+
+    modeElapsedTime = getActiveGameTime();
+
+    if (currentMode === "blitz" && reason === "time-up") {
+
+        modeElapsedTime = GAME_MODES.blitz.timeLimit;
+
+        modeRemainingTime = 0;
+    }
+
+    updatePPS();
+
+    modeCompleted = true;
+    modeEndReason = reason;
+
+    gameRunning = false;
+    isPaused = false;
+
+    resetInputs();
+    resetLockState();
+    stopModeTimer();
+
+    clearInterval(gameInterval);
+    gameInterval = null;
+
+    currentPiece = null;
+
+    if (currentMode === "sprint") {
+
+        const newRecord = saveSprintBestTime();
+
+        updateSprintDisplay();
+
+        if (newRecord) {
+            showNotification("NEW BEST TIME!", "#facc15");
+        }
+    }
+
+    if (currentMode === "blitz") {
+
+        const newRecord = saveBlitzBestScore();
+
+        updateBlitzDisplay();
+
+        if (newRecord) {
+            showNotification("NEW BEST SCORE!", "#facc15");
+        }
+    }
+
+    if (currentMode === "combo") {
+
+    combo = highestCombo;
+
+    const newRecord = saveComboBestRecord();
+
+    updateComboDisplay();
+
+    if (newRecord) {
+
+        showNotification(
+            "NEW BEST COMBO!",
+            "#facc15"
+        );
+
+    }
+}
+
+    document.getElementById("start-btn").textContent =
+        "Restart";
+
+    document.getElementById("pause-btn").textContent =
+        "Pause";
+
+    render();
+
+    playSound("perfectClear");
+}
+
+function checkComboChallenge() {
+
+    if (currentMode !== "combo") {
+        return false;
+    }
+
+    // A piece successfully cleared a line.
+
+    if (combo >= 0) {
+
+        if (!comboChallengeStarted) {
+
+            comboChallengeStarted = true;
+
+            showNotification(
+                "COMBO START!",
+                "#fb923c"
+            );
+        }
+
+        highestCombo = Math.max(
+            highestCombo,
+            combo
+        );
+
+        updateComboDisplay();
+
+        return false;
+    }
+
+    // A piece failed to clear a line
+    // after the challenge started.
+
+    if (comboChallengeStarted && combo === -1) {
+
+        combo = highestCombo;
+
+        finishGameMode("combo-broken");
+
+        return true;
+    }
+
+    // Preparation stage.
+
+    updateComboDisplay();
+
+    return false;
+}
+
+function checkModeObjective() {
+
+    const config = GAME_MODES[currentMode];
+
+    // Sprint objective
+
+    if (
+        config.targetLines !== null &&
+        lines >= config.targetLines
+    ) {
+
+        finishGameMode("target-reached");
+
+        return true;
+    }
+
+    // Combo Challenge objective
+
+    if (currentMode === "combo") {
+
+        if (checkComboChallenge()) {
+            return true;
+        }
+
+    }
+
+    return false;
+}
+
 // Game Over
 function gameOver() {
     resetInputs();
     resetLockState();
     playSound("gameOver");
+    if (
+        (currentMode === "blitz" ||
+        currentMode === "combo") &&
+        gameRunning
+    ) {
+
+        finishGameMode("top-out");
+
+        return;
+    }
+
+    updateModeTimer();
+    stopModeTimer();
     gameRunning = false;
     isGameOver = true;
     isPaused = false;
@@ -1717,6 +2094,166 @@ function drawGameOver() {
     );
 }
 
+function drawModeComplete() {
+
+    ctx.save();
+
+    ctx.fillStyle = "rgba(0, 0, 0, 0.85)";
+
+    ctx.fillRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+
+    ctx.textAlign = "center";
+
+    const centerX = canvas.width / 2;
+    const centerY = canvas.height / 2;
+
+    ctx.font = "bold 15px Arial";
+
+    if (currentMode === "sprint") {
+
+        ctx.fillStyle = "#22d3ee";
+
+        ctx.fillText("SPRINT", centerX, centerY - 45);
+        ctx.fillText("COMPLETE!", centerX, centerY - 25);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 13px Arial";
+
+        ctx.fillText(
+            formatGameTime(modeElapsedTime),
+            centerX,
+            centerY + 5
+        );
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "11px Arial";
+
+        ctx.fillText(
+            "100 LINES",
+            centerX,
+            centerY + 30
+        );
+    }
+
+    if (currentMode === "blitz") {
+
+        ctx.fillStyle = "#facc15";
+
+        ctx.fillText(
+            "BLITZ",
+            centerX,
+            centerY - 60
+        );
+
+        ctx.fillText(
+            modeEndReason === "top-out"
+                ? "GAME OVER"
+                : "TIME'S UP!",
+            centerX,
+            centerY - 40
+        );
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "11px Arial";
+
+        ctx.fillText(
+            "FINAL SCORE",
+            centerX,
+            centerY - 5
+        );
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 16px Arial";
+
+        ctx.fillText(
+            score.toLocaleString(),
+            centerX,
+            centerY + 15,
+            canvas.width - 8
+        );
+
+        ctx.fillStyle = "#facc15";
+        ctx.font = "11px Arial";
+
+        ctx.fillText(
+            "BEST SCORE",
+            centerX,
+            centerY + 45
+        );
+
+        ctx.font = "bold 14px Arial";
+
+        ctx.fillText(
+            blitzBestScore.toLocaleString(),
+            centerX,
+            centerY + 65,
+            canvas.width - 8
+        );
+    }
+
+    if (currentMode === "combo") {
+
+    ctx.fillStyle = "#fb923c";
+    ctx.font = "bold 15px Arial";
+
+    ctx.fillText(
+        "COMBO",
+        centerX,
+        centerY - 65
+    );
+
+    ctx.fillText(
+        modeEndReason === "top-out"
+            ? "GAME OVER"
+            : "BROKEN!",
+        centerX,
+        centerY - 45
+    );
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "11px Arial";
+
+    ctx.fillText(
+        "FINAL COMBO",
+        centerX,
+        centerY - 10
+    );
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 28px Arial";
+
+    ctx.fillText(
+        highestCombo.toString(),
+        centerX,
+        centerY + 20,
+        canvas.width - 8
+    );
+
+    ctx.fillStyle = "#facc15";
+    ctx.font = "11px Arial";
+
+    ctx.fillText(
+        "BEST COMBO",
+        centerX,
+        centerY + 50
+    );
+
+    ctx.font = "bold 18px Arial";
+
+    ctx.fillText(
+        comboBestRecord.toString(),
+        centerX,
+        centerY + 75,
+        canvas.width - 8
+    );
+}
+    ctx.restore();
+}
 
 
 // Stop Horizontal Movement
@@ -1912,6 +2449,7 @@ function formatKey(code) {
         CapsLock: "Caps Lock",
         Enter: "Enter",
         Backspace: "Backspace",
+        Escape: "ESC",
 
         // Navigation Keys
         Insert: "Insert",
@@ -1985,6 +2523,8 @@ function updateControlsDisplay() {
             ${formatKey(keys.hold)}: Hold |
             ${formatKey(keys.pause)}: Pause
         </p>
+        <p>${formatKey(settings.keys.restart)}: Restart</p>
+        <p>${formatKey(settings.keys.mainMenu)}: Main Menu</p>
     `;
 }
 
@@ -1998,7 +2538,9 @@ const KEY_LABELS = {
     rotateCCW: "Rotate Counterclockwise",
     hardDrop: "Hard Drop",
     hold: "Hold Piece",
-    pause: "Pause Game"
+    pause: "Pause Game",
+    restart: "Restart",
+    mainMenu: "Main Menu"
 };
 
 // Slider Configuration
@@ -2170,23 +2712,19 @@ function saveSettingsForm() {
 
 
 // Keyboard Press Controls
-document.addEventListener("keydown", event => {
+document.addEventListener("keydown", (event) => {
 
     // Settings Key Binding Mode
-    if (settingsOpen) {
+        if (settingsOpen) {
 
-        if (event.code === "Escape") {
-            event.preventDefault();
+            if (event.code === "Escape" && !listeningAction) {
 
-            if (listeningAction) {
-                listeningAction = null;
-                renderKeyBindings();
-            } else {
+                event.preventDefault();
+
                 closeSettings();
-            }
 
-            return;
-        }
+                return;
+            }   
 
         if (listeningAction) {
             event.preventDefault();
@@ -2194,7 +2732,7 @@ document.addEventListener("keydown", event => {
             if (event.repeat) return;
 
             const allowedKey =
-                /^(Key[A-Z]|Digit[0-9]|Arrow(Left|Right|Up|Down)|Space|Control(Left|Right)|Shift(Left|Right)|Alt(Left|Right)|Tab|CapsLock|Enter|Backspace|Insert|Delete|Home|End|PageUp|PageDown|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|Numpad[0-9]|NumpadAdd|NumpadSubtract|NumpadMultiply|NumpadDivide|NumpadDecimal|NumpadEnter)$/
+                /^(Escape|Key[A-Z]|Digit[0-9]|Arrow(Left|Right|Up|Down)|Space|Control(Left|Right)|Shift(Left|Right)|Alt(Left|Right)|Tab|CapsLock|Enter|Backspace|Insert|Delete|Home|End|PageUp|PageDown|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|Numpad[0-9]|NumpadAdd|NumpadSubtract|NumpadMultiply|NumpadDivide|NumpadDecimal|NumpadEnter)$/
                     .test(event.code);
 
             if (!allowedKey) {
@@ -2232,6 +2770,24 @@ document.addEventListener("keydown", event => {
 
         return;
     }
+        // Main Menu keybind
+
+    if (event.code === settings.keys.mainMenu) {
+
+        if (settingsOpen) return;
+
+        if (document.getElementById("game-screen").hidden) {
+            return;
+        }
+
+        event.preventDefault();
+
+        if (event.repeat) return;
+
+        returnToMenu();
+
+        return;
+    }
         if (!Object.values(settings.keys).includes(event.code)) {
         return;
             }
@@ -2239,7 +2795,25 @@ document.addEventListener("keydown", event => {
             event.preventDefault();
 
             if (event.repeat) return;
+    
+    // Restart keybind
 
+    if (event.code === settings.keys.restart) {
+
+        if (settingsOpen) return;
+
+        if (document.getElementById("game-screen").hidden) {
+            return;
+        }
+
+        event.preventDefault();
+
+        if (event.repeat) return;
+
+        startGame();
+
+        return;
+    }
     if (!gameRunning) return;
 
     const keys = settings.keys;
@@ -2333,6 +2907,374 @@ document.addEventListener("keyup", event => {
 // Prevent Stuck Keyboard Inputs
 window.addEventListener("blur", resetInputs);
 
+function resetModeState() {
+
+    stopModeTimer();
+
+    modeStartTime = 0;
+    modeElapsedTime = 0;
+
+    modeRemainingTime =
+        GAME_MODES[currentMode].timeLimit || 0;
+
+    modeCompleted = false;
+    modeEndReason = "";
+
+    comboChallengeStarted = false;
+    highestCombo = 0;
+    blitzLastWarningSecond = null;
+}
+
+function getActiveGameTime() {
+
+    if (gameStartTime === 0) return 0;
+
+    const now = isPaused
+        ? pauseStartTime
+        : performance.now();
+
+    return Math.max(
+        0,
+        (now - gameStartTime - totalPausedTime) / 1000
+    );
+}
+
+function updateModeTimer() {
+
+    if (!gameRunning || isPaused || modeCompleted) {
+        return;
+    }
+
+    modeElapsedTime = getActiveGameTime();
+
+    const config = GAME_MODES[currentMode];
+
+    if (config.timeLimit !== null) {
+
+        modeRemainingTime = Math.max(
+            0,
+            config.timeLimit - modeElapsedTime
+        );
+    }
+
+    if (currentMode === "sprint") {
+
+        updateSprintDisplay();
+
+    }
+
+    if (currentMode === "blitz") {
+
+        updateBlitzDisplay();
+
+        if (modeRemainingTime <= 0) {
+
+            modeElapsedTime = config.timeLimit;
+
+            finishGameMode("time-up");
+
+            return;
+        }
+
+        const seconds = Math.ceil(modeRemainingTime);
+
+        if (
+            seconds <= 10 &&
+            seconds !== blitzLastWarningSecond
+        ) {
+
+            blitzLastWarningSecond = seconds;
+
+            playTone(
+                seconds <= 3 ? 880 : 440,
+                0.08,
+                "sine",
+                0.4
+            );
+        }
+    }
+}
+
+function startModeTimer() {
+
+    stopModeTimer();
+
+    modeTimer = setInterval(() => {
+
+        updateModeTimer();
+
+    }, 20);
+}
+
+function stopModeTimer() {
+
+    clearInterval(modeTimer);
+
+    modeTimer = null;
+}
+
+function formatGameTime(seconds) {
+
+    const totalCentiseconds = Math.floor(
+        Math.max(0, seconds) * 100
+    );
+
+    const minutes = Math.floor(
+        totalCentiseconds / 6000
+    );
+
+    const remainingSeconds = Math.floor(
+        (totalCentiseconds % 6000) / 100
+    );
+
+    const centiseconds = totalCentiseconds % 100;
+
+    return (
+        String(minutes).padStart(2, "0") + ":" +
+        String(remainingSeconds).padStart(2, "0") + "." +
+        String(centiseconds).padStart(2, "0")
+    );
+}
+
+function updateSprintDisplay() {
+
+    if (currentMode !== "sprint") return;
+
+    const target = GAME_MODES.sprint.targetLines;
+
+    const completedLines = Math.min(lines, target);
+
+    const progress = (completedLines / target) * 100;
+
+    document.getElementById("sprint-time").textContent =
+        formatGameTime(modeElapsedTime);
+
+    document.getElementById("sprint-lines").textContent =
+        `${completedLines}/${target}`;
+
+    document.getElementById("sprint-percentage").textContent =
+        `${Math.floor(progress)}%`;
+
+    document.getElementById("sprint-progress-fill").style.width =
+        `${progress}%`;
+    
+    const bestTimeElement = document.getElementById("sprint-best-time");
+
+    if (bestTimeElement) {
+        bestTimeElement.textContent =
+            sprintBestTime > 0
+                ? formatGameTime(sprintBestTime)
+                : "--:--.--";
+    }
+}
+
+function updateBlitzDisplay() {
+
+    if (currentMode !== "blitz") return;
+
+    const timeLimit = GAME_MODES.blitz.timeLimit;
+
+    const remaining = Math.max(0, modeRemainingTime);
+
+    const progress = Math.min(
+        100,
+        (remaining / timeLimit) * 100
+    );
+
+    const timer = document.getElementById("blitz-time");
+
+    const progressFill = document.getElementById(
+        "blitz-progress-fill"
+    );
+
+    timer.textContent = formatGameTime(remaining);
+
+    document.getElementById("blitz-percentage").textContent =
+        `${Math.ceil(progress)}%`;
+
+    progressFill.style.width = `${progress}%`;
+
+    const warning = remaining <= 10;
+
+    timer.classList.toggle("time-warning", warning);
+
+    progressFill.classList.toggle("time-warning", warning);
+}
+
+function updateComboDisplay() {
+
+    if (currentMode !== "combo") return;
+
+    document.getElementById("combo-count").textContent =
+        Math.max(0, combo);
+
+    document.getElementById("best-combo").textContent =
+        comboBestRecord;
+
+    const status = document.getElementById("combo-status");
+
+    status.classList.remove(
+        "combo-active",
+        "combo-ended"
+    );
+
+    if (modeCompleted) {
+
+        status.textContent = "ENDED";
+        status.classList.add("combo-ended");
+
+    } else if (comboChallengeStarted) {
+
+        status.textContent = "ACTIVE";
+        status.classList.add("combo-active");
+
+    } else {
+
+        status.textContent = "PREPARING";
+
+    }
+}
+
+function updateModeDisplay() {
+
+    const isSprint = currentMode === "sprint";
+    const isBlitz = currentMode === "blitz";
+    const isCombo = currentMode === "combo";
+
+    const panels = {
+        "score-panel": isSprint || isCombo,
+        "high-score-panel": isSprint || isCombo,
+        "level-panel": isSprint || isBlitz || isCombo,
+        "sprint-stats": !isSprint,
+        "sprint-progress-container": !isSprint,
+        "blitz-stats": !isBlitz,
+        "blitz-progress-container": !isBlitz,
+        "combo-stats": !isCombo
+    };
+
+    Object.entries(panels).forEach(([id, hidden]) => {
+
+        const element = document.getElementById(id);
+
+        if (element) {
+            element.hidden = hidden;
+        }
+
+    });
+
+    const highScoreLabel = document.getElementById(
+        "high-score-label"
+    );
+
+    if (highScoreLabel) {
+
+        highScoreLabel.textContent = isBlitz
+            ? "Best Score"
+            : "High Score";
+
+    }
+
+    if (isSprint) {
+        updateSprintDisplay();
+    }
+
+    if (isBlitz) {
+        updateBlitzDisplay();
+    }
+
+    if (isCombo) {
+        updateComboDisplay();
+    }
+
+    updateStats();
+}
+
+// game mode select
+function selectGameMode(mode) {
+
+    if (!GAME_MODES[mode]) return;
+
+    currentMode = mode;
+    resetModeState();
+    updateModeDisplay();
+
+    document.getElementById("mode-menu").hidden = true;
+
+    document.getElementById("game-screen").hidden = false;
+
+    const modeName = document.getElementById(
+        "current-mode-name"
+    );
+
+    modeName.textContent = GAME_MODES[mode].name;
+
+    modeName.style.color = GAME_MODES[mode].color;
+
+    render();
+}
+
+// return to menu
+function returnToMenu() {
+
+    if (gameRunning && !isGameOver) {
+
+        const confirmed = confirm(
+            "Return to the main menu? Your current game will end."
+        );
+
+        if (!confirmed) return;
+    }
+
+    resetInputs();
+    resetLockState();
+    resetEffects();
+    resetModeState();
+
+    clearInterval(gameInterval);
+    gameInterval = null;
+
+    gameRunning = false;
+    isPaused = false;
+    isGameOver = false;
+
+    currentPiece = null;
+
+    board = Array.from(
+        { length: ROWS },
+        () => Array(COLS).fill(0)
+    );
+
+    score = 0;
+    level = 1;
+    lines = 0;
+    combo = -1;
+
+    piecesPlaced = 0;
+    gameStartTime = 0;
+    pauseStartTime = 0;
+    totalPausedTime = 0;
+
+    lastActionWasRotation = false;
+
+    heldPiece = null;
+    nextQueue = [];
+    bag = [];
+    canHold = true;
+
+    document.getElementById("start-btn").textContent =
+        "Start";
+
+    document.getElementById("pause-btn").textContent =
+        "Pause";
+
+    updateStats();
+    updatePPS();
+    render();
+
+    document.getElementById("game-screen").hidden = true;
+
+    document.getElementById("mode-menu").hidden = false;
+}
 
 // Start Game
 function startGame() {
@@ -2341,11 +3283,12 @@ function startGame() {
     pauseStartTime = 0;
     totalPausedTime = 0;
 
+    resetModeState();
     updatePPS();
     combo = -1;
     lastActionWasRotation = false;
     initAudio();
-
+    
     resetInputs();
     resetLockState();
     resetEffects();
@@ -2380,8 +3323,10 @@ function startGame() {
     fillNextQueue();
 
     updateStats();
+    updateModeDisplay();
     spawnPiece();
     startGameLoop();
+    startModeTimer();
     render();
     if (audioContext) {
     audioContext.resume()
@@ -2637,3 +3582,20 @@ setInterval(() => {
         updatePPS();
     }
 }, 100);
+
+// Game Mode Selection Buttons
+
+document.querySelectorAll(".mode-card").forEach(button => {
+
+    button.addEventListener("click", () => {
+
+        selectGameMode(button.dataset.mode);
+
+    });
+
+});
+
+// Return to Main Menu
+
+document.getElementById("back-menu-btn")
+    .addEventListener("click", returnToMenu);
