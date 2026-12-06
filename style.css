@@ -607,3 +607,10 @@ button:active {
         max-height: 85dvh;
     }
 }
+.key-binding button {
+    min-width: 110px;
+    padding: 8px 12px;
+    font-size: 12px;
+    white-space: nowrap;
+    text-align: center;
+}

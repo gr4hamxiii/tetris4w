@@ -1648,19 +1648,82 @@ function applySettings() {
 }
 
 // Format Keyboard Key Names
+
 function formatKey(code) {
-    const names = {
+
+    const keyNames = {
+
+        // Arrow Keys
         ArrowLeft: "←",
         ArrowRight: "→",
         ArrowUp: "↑",
         ArrowDown: "↓",
-        Space: "Space"
+
+        // Modifier Keys
+        ControlLeft: "Left Ctrl",
+        ControlRight: "Right Ctrl",
+        ShiftLeft: "Left Shift",
+        ShiftRight: "Right Shift",
+        AltLeft: "Left Alt",
+        AltRight: "Right Alt",
+
+        // Special Keys
+        Space: "Space",
+        Tab: "Tab",
+        CapsLock: "Caps Lock",
+        Enter: "Enter",
+        Backspace: "Backspace",
+
+        // Navigation Keys
+        Insert: "Insert",
+        Delete: "Delete",
+        Home: "Home",
+        End: "End",
+        PageUp: "Page Up",
+        PageDown: "Page Down",
+
+        // Punctuation and Symbols
+        Backquote: "`",
+        Minus: "-",
+        Equal: "=",
+        BracketLeft: "[",
+        BracketRight: "]",
+        Backslash: "\\",
+        Semicolon: ";",
+        Quote: "'",
+        Comma: ",",
+        Period: ".",
+        Slash: "/",
+
+        // Numpad Keys
+        NumpadAdd: "Num +",
+        NumpadSubtract: "Num -",
+        NumpadMultiply: "Num *",
+        NumpadDivide: "Num /",
+        NumpadDecimal: "Num .",
+        NumpadEnter: "Num Enter"
+
     };
 
-    return names[code] ||
-        code.replace(/^Key/, "")
-            .replace(/^Digit/, "");
+    if (keyNames[code]) {
+        return keyNames[code];
+    }
+
+    if (code.startsWith("Key")) {
+        return code.replace("Key", "");
+    }
+
+    if (code.startsWith("Digit")) {
+        return code.replace("Digit", "");
+    }
+
+    if (/^Numpad[0-9]$/.test(code)) {
+        return code.replace("Numpad", "Num ");
+    }
+
+    return code;
 }
+
 
 // Display Current Keyboard Controls
 function updateControlsDisplay() {
@@ -1888,7 +1951,7 @@ document.addEventListener("keydown", event => {
             if (event.repeat) return;
 
             const allowedKey =
-                /^(Key[A-Z]|Digit[0-9]|Arrow(Left|Right|Up|Down)|Space)$/
+                /^(Key[A-Z]|Digit[0-9]|Arrow(Left|Right|Up|Down)|Space|Control(Left|Right)|Shift(Left|Right)|Alt(Left|Right)|Tab|CapsLock|Enter|Backspace|Insert|Delete|Home|End|PageUp|PageDown|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|Numpad[0-9]|NumpadAdd|NumpadSubtract|NumpadMultiply|NumpadDivide|NumpadDecimal|NumpadEnter)$/
                     .test(event.code);
 
             if (!allowedKey) {
