@@ -1989,6 +1989,13 @@ document.addEventListener("keydown", event => {
 
         return;
     }
+        if (!Object.values(settings.keys).includes(event.code)) {
+        return;
+            }
+
+            event.preventDefault();
+
+            if (event.repeat) return;
 
     if (!gameRunning) return;
 
