@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <meta
+      name="description"
+      content="Tetris4W is a fast-paced 4-wide block stacking game with customizable controls and advanced gameplay mechanics."
+    />
+
+    <meta name="theme-color" content="#0d111b" />
+
+    <meta name="author" content="Amman" />
+
+    <title>Tetris4W</title>
+
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+
+    <link rel="stylesheet" href="style.css" />
+  </head>
+
+  <body>
+    <header>
+      <h1>TETRIS<span>4W</span></h1>
+      <p>kalaruin niyo na ako pre.</p>
+    </header>
+
+    <main class="game-container">
+      <!-- Left Panel -->
+      <aside class="left-panel">
+        <div class="panel">
+          <h3>Hold</h3>
+          <canvas id="hold" width="96" height="80"></canvas>
+        </div>
+
+        <div class="panel">
+          <h3>Score</h3>
+          <p id="score">0</p>
+        </div>
+
+        <div class="panel">
+          <h3>High Score</h3>
+          <p id="high-score">0</p>
+        </div>
+
+        <div class="panel">
+          <h3>Level</h3>
+          <p id="level">1</p>
+        </div>
+
+        <div class="panel">
+          <h3>Lines</h3>
+          <p id="lines">0</p>
+        </div>
+      </aside>
+
+      <!-- Game Board -->
+      <section class="game-board" id="game-board">
+        <canvas id="board" width="96" height="624"></canvas>
+
+        <div id="game-notification"></div>
+      </section>
+
+      <!-- Right Panel -->
+      <aside class="right-panel">
+        <div class="panel">
+          <h3>Next</h3>
+          <canvas id="next" width="96" height="400"></canvas>
+        </div>
+
+        <button id="start-btn">Start Game</button>
+        <button id="pause-btn">Pause</button>
+        <button id="sound-btn">Sound: ON</button>
+        <button id="settings-btn">⚙ Settings</button>
+      </aside>
+    </main>
+
+    <!-- Mobile Touch Controls -->
+    <div class="mobile-controls">
+      <div class="touch-row">
+        <button id="touch-ccw">
+          ↶
+          <span>Rotate CCW</span>
+        </button>
+
+        <button id="touch-hold">
+          C
+          <span>Hold</span>
+        </button>
+
+        <button id="touch-cw">
+          ↷
+          <span>Rotate CW</span>
+        </button>
+      </div>
+
+      <div class="touch-row">
+        <button id="touch-left">
+          ←
+          <span>Left</span>
+        </button>
+
+        <button id="touch-down">
+          ↓
+          <span>Soft Drop</span>
+        </button>
+
+        <button id="touch-right">
+          →
+          <span>Right</span>
+        </button>
+      </div>
+
+      <button id="touch-hard-drop">⇊ HARD DROP</button>
+    </div>
+
+    <footer class="controls">
+      <p>← → Move | ↓ Soft Drop</p>
+      <p>↑ / X: Rotate CW | Z: Rotate CCW</p>
+      <p>Space: Hard Drop | C: Hold | P: Pause</p>
+    </footer>
+
+    <!-- Game Settings Modal -->
+    <div id="settings-modal" class="settings-modal" hidden>
+      <div class="settings-content">
+        <div class="settings-header">
+          <h2>Game Settings</h2>
+          <button id="close-settings">✕</button>
+        </div>
+
+        <h3>Handling</h3>
+
+        <div class="setting-item">
+          <label for="das-setting">
+            DAS
+            <span id="das-value">100 ms</span>
+          </label>
+
+          <input
+            type="range"
+            id="das-setting"
+            min="0"
+            max="300"
+            step="5"
+            value="100"
+          />
+        </div>
+
+        <div class="setting-item">
+          <label for="arr-setting">
+            ARR
+            <span id="arr-value">20 ms</span>
+          </label>
+
+          <input
+            type="range"
+            id="arr-setting"
+            min="0"
+            max="100"
+            step="5"
+            value="20"
+          />
+        </div>
+
+        <div class="setting-item">
+          <label for="soft-drop-setting">
+            Soft Drop Interval
+            <span id="soft-drop-value">30 ms</span>
+          </label>
+
+          <input
+            type="range"
+            id="soft-drop-setting"
+            min="5"
+            max="100"
+            step="5"
+            value="30"
+          />
+        </div>
+
+        <div class="setting-item">
+          <label for="lock-delay-setting">
+            Lock Delay
+            <span id="lock-delay-value">500 ms</span>
+          </label>
+
+          <input
+            type="range"
+            id="lock-delay-setting"
+            min="100"
+            max="1000"
+            step="50"
+            value="500"
+          />
+        </div>
+
+        <h3>Audio and Visual</h3>
+
+        <div class="setting-item">
+          <label for="volume-setting">
+            Sound Volume
+            <span id="volume-value">25%</span>
+          </label>
+
+          <input
+            type="range"
+            id="volume-setting"
+            min="0"
+            max="100"
+            step="5"
+            value="25"
+          />
+        </div>
+
+        <label class="toggle-setting">
+          Sound Effects
+          <input type="checkbox" id="sound-setting" checked />
+        </label>
+
+        <label class="toggle-setting">
+          Ghost Piece
+          <input type="checkbox" id="ghost-setting" checked />
+        </label>
+
+        <label class="toggle-setting">
+          Visual Effects
+          <input type="checkbox" id="effects-setting" checked />
+        </label>
+
+        <h3>Keyboard Controls</h3>
+
+        <p class="settings-description">
+          Click a key button and press your preferred key.
+        </p>
+
+        <div id="key-bindings"></div>
+
+        <p id="binding-message"></p>
+
+        <div class="settings-actions">
+          <button id="reset-settings">Reset Defaults</button>
+
+          <button id="save-settings">Save Settings</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="script.js"></script>
+  </body>
+</html>
