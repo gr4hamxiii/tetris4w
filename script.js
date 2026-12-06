@@ -2311,15 +2311,34 @@ function startHorizontalMovement(direction) {
 
 // Start Continuous Soft Drop
 function startSoftDrop() {
+
     stopSoftDrop();
 
     if (!gameRunning || isPaused || !currentPiece) {
         return;
     }
 
-    dropPiece(true);
+    // Instant soft drop at 0ms
+    if (SOFT_DROP_INTERVAL === 0) {
 
-    if (!gameRunning || isPaused) return;
+        while (
+            currentPiece &&
+            isValidMove(
+                currentPiece.shape,
+                currentPiece.x,
+                currentPiece.y + 1
+            )
+        ) {
+            dropPiece(true);
+        }
+
+        startLockTimer();
+
+    } else {
+
+        dropPiece(true);
+
+    }
 
     softDropInterval = setInterval(() => {
 
@@ -2333,9 +2352,28 @@ function startSoftDrop() {
             return;
         }
 
-        dropPiece(true);
+        if (SOFT_DROP_INTERVAL === 0) {
 
-    }, Math.max(5, SOFT_DROP_INTERVAL));
+            while (
+                currentPiece &&
+                isValidMove(
+                    currentPiece.shape,
+                    currentPiece.x,
+                    currentPiece.y + 1
+                )
+            ) {
+                dropPiece(true);
+            }
+
+            startLockTimer();
+
+        } else {
+
+            dropPiece(true);
+
+        }
+
+    }, Math.max(0, SOFT_DROP_INTERVAL));
 }
 
 // Stop Soft Drop
