@@ -132,7 +132,19 @@ const COLORS = {
 };
 
 // Scoring Configuration
+// Advanced Scoring System
+
 const LINE_POINTS = [0, 100, 300, 500, 800];
+
+const SPIN_POINTS = [400, 800, 1200, 1600, 2000];
+
+const PERFECT_CLEAR_POINTS = [0, 800, 1200, 1800, 2000];
+
+const COMBO_MULTIPLIER = 50;
+
+const B2B_MULTIPLIER = 1.5;
+
+let backToBack = -1;
 
 // Game State
 let currentPiece = null;
@@ -1463,25 +1475,102 @@ function lockPiece() {
 }
 
 
+function calculateClearScore(cleared, spin, perfectClear) {
+
+    let basePoints = spin
+        ? SPIN_POINTS[cleared]
+        : LINE_POINTS[cleared];
+
+    let comboBonus = 0;
+    let b2bBonus = 0;
+    let perfectClearBonus = 0;
+
+    // Back-to-Back scoring
+
+    const difficultClear =
+        cleared > 0 && (cleared === 4 || Boolean(spin));
+
+    if (difficultClear) {
+
+        backToBack++;
+
+        if (backToBack >= 1) {
+
+            b2bBonus = basePoints * (B2B_MULTIPLIER - 1);
+
+        }
+
+    } else if (cleared > 0) {
+
+        backToBack = -1;
+
+    }
+
+    // Combo scoring
+
+    if (cleared > 0 && combo >= 1) {
+
+        comboBonus = COMBO_MULTIPLIER * combo;
+
+    }
+
+    // Perfect Clear scoring
+
+    if (perfectClear && cleared > 0) {
+
+        perfectClearBonus = PERFECT_CLEAR_POINTS[cleared];
+
+    }
+
+    const totalPoints = Math.floor(
+        (
+            basePoints +
+            comboBonus +
+            b2bBonus +
+            perfectClearBonus
+        ) * level
+    );
+
+    return totalPoints;
+}
 
 // Clear Completed Lines
 function clearLines(spin = null) {
+
     const completedRows = [];
 
     for (let row = 0; row < ROWS; row++) {
+
         if (board[row].every(cell => cell !== 0)) {
+
             completedRows.push(row);
+
         }
     }
 
     const cleared = completedRows.length;
 
-    // Reset combo if no lines are cleared
+    // No line clear
+
     if (cleared === 0) {
+
         combo = -1;
 
         if (spin) {
-            showNotification(spin + "!", "#c084fc");
+
+            const points = calculateClearScore(
+                0,
+                spin,
+                false
+            );
+
+            addScore(points);
+
+            showNotification(
+                spin + "!",
+                "#c084fc"
+            );
+
             playSound("spin");
         }
 
@@ -1489,24 +1578,29 @@ function clearLines(spin = null) {
     }
 
     // Increase combo
+
     combo++;
 
-    // Create line flash effects
-    completedRows.forEach(row => {
-        addLineFlash(row);
-    });
+    // Line clear animation
+
+    completedRows.forEach(row => addLineFlash(row));
 
     // Remove completed rows
+
     board = board.filter(
         row => !row.every(cell => cell !== 0)
     );
 
-    // Restore board height
     while (board.length < ROWS) {
+
         board.unshift(Array(COLS).fill(0));
+
     }
 
+    // Notifications
+
     const notifications = [];
+
     let notificationColor = "#ffffff";
 
     const clearNames = [
@@ -1517,16 +1611,10 @@ function clearLines(spin = null) {
         "TETRIS"
     ];
 
-    const clearColors = [
-        "#ffffff",
-        "#ffffff",
-        "#22c55e",
-        "#a855f7",
-        "#00d9ff"
-    ];
-
     // Spin notification
+
     if (spin) {
+
         notifications.push(
             `${spin} ${clearNames[cleared]}!`
         );
@@ -1535,66 +1623,111 @@ function clearLines(spin = null) {
 
         playSound("spin");
 
-        } else {
+    } else {
+
         if (combo < 1) {
+
             playSound(
                 clearNames[cleared].toLowerCase()
             );
+
         }
     }
 
-    // Combo notification and sound
+    // Combo notification
+
     if (combo >= 1) {
+
         notifications.push(`${combo} COMBO!`);
 
         if (!spin) {
+
             notificationColor = "#facc15";
+
         }
 
         playComboSound(combo);
     }
 
-    // Perfect clear detection
-    if (isPerfectClear()) {
+    // Perfect Clear detection
+
+    const perfectClear = isPerfectClear();
+
+    // Calculate advanced score
+
+    const points = calculateClearScore(
+        cleared,
+        spin,
+        perfectClear
+    );
+
+    // Back-to-Back notification
+
+    if (
+        backToBack >= 1 &&
+        (cleared === 4 || spin)
+    ) {
+
+        notifications.push(
+            `B2B x${backToBack}!`
+        );
+
+        if (!spin && combo < 1) {
+
+            notificationColor = "#f97316";
+
+        }
+    }
+
+    // Perfect Clear notification
+
+    if (perfectClear) {
+
         notifications.push("PERFECT CLEAR!");
 
         notificationColor = "#62d8ed";
 
         playSound("perfectClear");
+
         shakeBoard();
     }
 
     if (cleared === 4) {
+
         shakeBoard();
+
     }
 
-    // Calculate score
-    const points = LINE_POINTS[cleared] * level;
+    // Award points
 
     addScore(points);
 
-    addFloatingScore(
-        points,
-        Math.max(30, completedRows[0] * BLOCK_SIZE)
-    );
+    // Update statistics
 
     lines += cleared;
 
     const previousLevel = level;
 
     updateLevel();
+
     updateStats();
 
-    // Include level-up notification
     if (level !== previousLevel) {
+
         notifications.push(`LEVEL ${level}!`);
+
     }
 
-    // Display all achievements together
-    showNotification(
-        notifications.join("\n"),
-        notificationColor
-    );
+    // Display notifications
+
+    if (notifications.length > 0) {
+
+        showNotification(
+            notifications.join("\n"),
+            notificationColor
+        );
+
+    }
 }
 
 
@@ -3324,6 +3457,7 @@ function startGame() {
     resetModeState();
     updatePPS();
     combo = -1;
+    backToBack = -1;
     lastActionWasRotation = false;
     initAudio();
     
