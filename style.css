@@ -614,3 +614,9 @@ button:active {
     white-space: nowrap;
     text-align: center;
 }
+#pps {
+    color: #62d8ed;
+    font-size: 24px;
+    font-weight: bold;
+    font-variant-numeric: tabular-nums;
+}

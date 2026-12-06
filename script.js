@@ -145,6 +145,11 @@ let highScore = 0;
 let level = 1;
 let lines = 0;
 
+let piecesPlaced = 0;
+let gameStartTime = 0;
+let pauseStartTime = 0;
+let totalPausedTime = 0;
+
 let isGameOver = false;
 let isPaused = false;
 
@@ -169,6 +174,17 @@ let softDropInterval = null;
 
 let activeDirection = null;
 
+let combo = -1;
+let lastActionWasRotation = false;
+
+const SPIN_NAMES = {
+    T: "T-SPIN",
+    Z: "Z-SPIN",
+    S: "S-SPIN",
+    J: "J-SPIN",
+    L: "L-SPIN",
+    I: "I-SPIN"
+};
 // Default Game Settings
 const DEFAULT_SETTINGS = {
     das: 100,
@@ -178,6 +194,7 @@ const DEFAULT_SETTINGS = {
     volume: 25,
     sound: true,
     ghost: true,
+    ghostColor: true,
     effects: true,
 
     keys: {
@@ -197,6 +214,7 @@ let settings = JSON.parse(
 );
 
 let ghostEnabled = true;
+let ghostColorEnabled = true;
 let settingsOpen = false;
 let resumeAfterSettings = false;
 let listeningAction = null;
@@ -376,7 +394,91 @@ function playSound(action) {
         case "resume":
             playTone(600, 0.1, "sine", 0.4);
             break;
+        case "spin":
+
+            playTone(440, 0.10, "triangle", 0.6);
+            playTone(660, 0.12, "triangle", 0.5, 0.08);
+            playTone(880, 0.18, "sine", 0.5, 0.16);
+
+            break;
+
+        case "perfectClear":
+
+            playTone(523.25, 0.15, "triangle", 0.6);
+            playTone(659.25, 0.15, "triangle", 0.6, 0.10);
+            playTone(783.99, 0.15, "triangle", 0.6, 0.20);
+            playTone(1046.50, 0.35, "triangle", 0.7, 0.30);
+
+            break;
     }
+}
+
+function playComboSound(comboCount) {
+    if (!soundEnabled || comboCount < 1) return;
+
+    const pitch = Math.min(comboCount - 1, 24);
+
+    const frequency =
+        330 * Math.pow(2, pitch / 12);
+
+    playTone(
+        frequency,
+        0.12,
+        "triangle",
+        0.6
+    );
+
+    playTone(
+        frequency * 1.5,
+        0.15,
+        "sine",
+        0.45,
+        0.06
+    );
+
+    if (comboCount >= 5) {
+        playTone(
+            frequency * 2,
+            0.18,
+            "triangle",
+            0.35,
+            0.12
+        );
+    }
+
+    if (comboCount >= 10) {
+        playTone(
+            frequency * 2.5,
+            0.22,
+            "sine",
+            0.3,
+            0.18
+        );
+    }
+}
+
+function updatePPS() {
+    const ppsElement = document.getElementById("pps");
+
+    if (!ppsElement) return;
+
+    if (piecesPlaced === 0 || gameStartTime === 0) {
+        ppsElement.textContent = "0.00";
+        return;
+    }
+
+    const now = isPaused
+        ? pauseStartTime
+        : performance.now();
+
+    const elapsedSeconds =
+        (now - gameStartTime - totalPausedTime) / 1000;
+
+    const pps = elapsedSeconds > 0
+        ? piecesPlaced / elapsedSeconds
+        : 0;
+
+    ppsElement.textContent = pps.toFixed(2);
 }
 
 // Update Statistics
@@ -525,21 +627,24 @@ function drawGhostPiece() {
         ghostY++;
     }
 
+    const ghostColor = ghostColorEnabled
+        ? currentPiece.color
+        : "#94a3b8";
+
     ctx.save();
 
     currentPiece.shape.forEach((row, y) => {
         row.forEach((value, x) => {
             if (value) {
-
                 const drawX =
                     (currentPiece.x + x) * BLOCK_SIZE;
 
                 const drawY =
                     (ghostY + y) * BLOCK_SIZE;
 
-                // Transparent Fill
+                // Ghost fill
                 ctx.globalAlpha = 0.15;
-                ctx.fillStyle = currentPiece.color;
+                ctx.fillStyle = ghostColor;
 
                 ctx.fillRect(
                     drawX + 2,
@@ -548,9 +653,9 @@ function drawGhostPiece() {
                     BLOCK_SIZE - 4
                 );
 
-                // Ghost Outline
+                // Ghost outline
                 ctx.globalAlpha = 0.65;
-                ctx.strokeStyle = currentPiece.color;
+                ctx.strokeStyle = ghostColor;
                 ctx.lineWidth = 1.5;
 
                 ctx.strokeRect(
@@ -695,8 +800,12 @@ function showNotification(message, color = "#ffffff") {
         "game-notification"
     );
 
+    if (!notification) return;
+
     notification.textContent = message;
     notification.style.color = color;
+    notification.style.whiteSpace = "pre-line";
+    notification.style.textAlign = "center";
 
     notification.classList.remove("notification-active");
 
@@ -746,15 +855,7 @@ function addHardDropEffect(piece, startY, endY) {
 
 // Create Floating Score
 function addFloatingScore(points, y) {
-    if (!effectsEnabled || points <= 0) return;
-
-    floatingScores.push({
-        text: `+${points}`,
-        x: canvas.width / 2,
-        y: y,
-        start: performance.now()
-    });
-    startAnimationLoop();
+    // Floating score disabled
 }
 
 // Draw Visual Effects
@@ -948,9 +1049,9 @@ function movePiece(direction) {
     ) {
         currentPiece.x = newX;
 
-        playSound("move");
+        lastActionWasRotation = false;
 
-        updateLockDelay(wasGrounded);
+        playSound("move");
 
         updateLockDelay(wasGrounded);
     }
@@ -1031,10 +1132,8 @@ function rotatePiece(direction = 1) {
             currentPiece.x = newX;
             currentPiece.y = newY;
             currentPiece.rotation = newRotation;
-
+            lastActionWasRotation = true;
             playSound("rotate");
-
-            updateLockDelay(wasGrounded);
 
             updateLockDelay(wasGrounded);
 
@@ -1086,6 +1185,7 @@ function holdCurrentPiece() {
     }
 
     canHold = false;
+    lastActionWasRotation = false;
     if (gameRunning) {
     playSound("hold");
     }
@@ -1162,13 +1262,74 @@ function updateLockDelay(wasGrounded = false) {
     startLockTimer();
 }
 
+function detectSpin() {
+
+    if (!currentPiece || !lastActionWasRotation) {
+        return null;
+    }
+
+    const { type, shape, x, y } = currentPiece;
+
+    if (type === "O") return null;
+
+    // T-Spin: Three-corner detection
+    if (type === "T") {
+
+        const corners = [
+            [x, y],
+            [x + 2, y],
+            [x, y + 2],
+            [x + 2, y + 2]
+        ];
+
+        let blockedCorners = 0;
+
+        for (const [cx, cy] of corners) {
+
+            if (
+                cx < 0 ||
+                cx >= COLS ||
+                cy < 0 ||
+                cy >= ROWS ||
+                board[cy][cx] !== 0
+            ) {
+                blockedCorners++;
+            }
+        }
+
+        if (blockedCorners >= 3) {
+            return "T-SPIN";
+        }
+    }
+
+    // All-Spin: Immobility detection
+    const blockedLeft = !isValidMove(shape, x - 1, y);
+    const blockedRight = !isValidMove(shape, x + 1, y);
+    const blockedUp = !isValidMove(shape, x, y - 1);
+    const blockedDown = !isValidMove(shape, x, y + 1);
+
+    if (
+        blockedLeft &&
+        blockedRight &&
+        blockedUp &&
+        blockedDown
+    ) {
+        return SPIN_NAMES[type] || null;
+    }
+
+    return null;
+}
 // Lock Piece into Board
 function lockPiece() {
     if (!currentPiece) return;
 
     resetLockState();
 
+    // Detect spin before merging the piece
+    const spin = detectSpin();
+
     playSound("lock");
+
     currentPiece.shape.forEach((row, y) => {
         row.forEach((value, x) => {
             if (value) {
@@ -1178,8 +1339,9 @@ function lockPiece() {
             }
         });
     });
-
-    clearLines();
+    piecesPlaced++;
+    updatePPS();
+    clearLines(spin);
 
     canHold = true;
 
@@ -1188,9 +1350,8 @@ function lockPiece() {
 
 
 
-
 // Clear Completed Lines
-function clearLines() {
+function clearLines(spin = null) {
     const completedRows = [];
 
     for (let row = 0; row < ROWS; row++) {
@@ -1201,48 +1362,99 @@ function clearLines() {
 
     const cleared = completedRows.length;
 
-    if (cleared === 0) return;
+    // Reset combo if no lines are cleared
+    if (cleared === 0) {
+        combo = -1;
 
-    // Create Line Flash Effects
+        if (spin) {
+            showNotification(spin + "!", "#c084fc");
+            playSound("spin");
+        }
+
+        return;
+    }
+
+    // Increase combo
+    combo++;
+
+    // Create line flash effects
     completedRows.forEach(row => {
         addLineFlash(row);
     });
 
-    // Remove Completed Rows
+    // Remove completed rows
     board = board.filter(
         row => !row.every(cell => cell !== 0)
     );
 
-    // Restore Board Height
+    // Restore board height
     while (board.length < ROWS) {
         board.unshift(Array(COLS).fill(0));
     }
 
-    // Notifications and Sound Effects
-    switch (cleared) {
-        case 1:
-            showNotification("SINGLE!", "#ffffff");
-            playSound("single");
-            break;
+    const notifications = [];
+    let notificationColor = "#ffffff";
 
-        case 2:
-            showNotification("DOUBLE!", "#22c55e");
-            playSound("double");
-            break;
+    const clearNames = [
+        "",
+        "SINGLE",
+        "DOUBLE",
+        "TRIPLE",
+        "TETRIS"
+    ];
 
-        case 3:
-            showNotification("TRIPLE!", "#a855f7");
-            playSound("triple");
-            break;
+    const clearColors = [
+        "#ffffff",
+        "#ffffff",
+        "#22c55e",
+        "#a855f7",
+        "#00d9ff"
+    ];
 
-        case 4:
-            showNotification("TETRIS!", "#00d9ff");
-            playSound("tetris");
-            shakeBoard();
-            break;
+    // Spin notification
+    if (spin) {
+        notifications.push(
+            `${spin} ${clearNames[cleared]}!`
+        );
+
+        notificationColor = "#c084fc";
+
+        playSound("spin");
+
+        } else {
+        if (combo < 1) {
+            playSound(
+                clearNames[cleared].toLowerCase()
+            );
+        }
     }
 
-    // Calculate Score
+    // Combo notification and sound
+    if (combo >= 1) {
+        notifications.push(`${combo} COMBO!`);
+
+        if (!spin) {
+            notificationColor = "#facc15";
+        }
+
+        playComboSound(combo);
+    }
+
+    // Perfect clear detection
+    if (isPerfectClear()) {
+        notifications.push("PERFECT CLEAR!");
+
+        notificationColor = "#62d8ed";
+
+        playSound("perfectClear");
+        shakeBoard();
+    }
+
+    if (cleared === 4) {
+        shakeBoard();
+    }
+
+    // Calculate score
     const points = LINE_POINTS[cleared] * level;
 
     addScore(points);
@@ -1254,8 +1466,21 @@ function clearLines() {
 
     lines += cleared;
 
+    const previousLevel = level;
+
     updateLevel();
     updateStats();
+
+    // Include level-up notification
+    if (level !== previousLevel) {
+        notifications.push(`LEVEL ${level}!`);
+    }
+
+    // Display all achievements together
+    showNotification(
+        notifications.join("\n"),
+        notificationColor
+    );
 }
 
 
@@ -1290,6 +1515,7 @@ function startGameLoop() {
 
 // Spawn Next Piece
 function spawnPiece() {
+    lastActionWasRotation = false;
     resetLockState();
 
     fillNextQueue();
@@ -1327,7 +1553,7 @@ function dropPiece(manual = false) {
         )
     ) {
         currentPiece.y++;
-
+        lastActionWasRotation = false;
         if (manual) {
             addScore(1);
             playSound("softDrop");
@@ -1382,6 +1608,10 @@ function hardDrop() {
     shakeBoard();
 
     playSound("hardDrop");
+    if (distance > 0) {
+        lastActionWasRotation = false;
+    }
+
 
     lockPiece();
     render();
@@ -1396,6 +1626,14 @@ function togglePause() {
     resetInputs();
 
     isPaused = !isPaused;
+    if (isPaused) {
+        pauseStartTime = performance.now();
+    } else {
+        totalPausedTime +=
+            performance.now() - pauseStartTime;
+
+        pauseStartTime = 0;
+    }
     playSound(isPaused ? "pause" : "resume");
 
     const pauseButton =
@@ -1626,6 +1864,7 @@ function applySettings() {
     soundVolume = settings.volume / 100;
     soundEnabled = settings.sound;
     ghostEnabled = settings.ghost;
+    ghostColorEnabled = settings.ghostColor;
     effectsEnabled = settings.effects;
 
     if (!effectsEnabled) {
@@ -1791,6 +2030,8 @@ function populateSettingsForm(source = settings) {
 
     document.getElementById("ghost-setting").checked =
         source.ghost;
+    document.getElementById("ghost-color-setting").checked =
+    source.ghostColor;
 
     document.getElementById("effects-setting").checked =
         source.effects;
@@ -1908,6 +2149,8 @@ function saveSettingsForm() {
 
     settings.ghost =
         document.getElementById("ghost-setting").checked;
+    settings.ghostColor =
+    document.getElementById("ghost-color-setting").checked;
 
     settings.effects =
         document.getElementById("effects-setting").checked;
@@ -2093,6 +2336,14 @@ window.addEventListener("blur", resetInputs);
 
 // Start Game
 function startGame() {
+    piecesPlaced = 0;
+    gameStartTime = performance.now();
+    pauseStartTime = 0;
+    totalPausedTime = 0;
+
+    updatePPS();
+    combo = -1;
+    lastActionWasRotation = false;
     initAudio();
 
     resetInputs();
@@ -2368,9 +2619,21 @@ document.addEventListener("visibilitychange", () => {
     }
 });
 
+function isPerfectClear() {
+
+    return board.every(row =>
+        row.every(cell => cell === 0)
+    );
+}
 
 // Initialize Game
 loadSettings();
 updateStats();
 render();
 startAnimationLoop();
+
+setInterval(() => {
+    if (gameRunning && !isPaused) {
+        updatePPS();
+    }
+}, 100);
