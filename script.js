@@ -490,7 +490,7 @@ const BOT_DIFFICULTIES = {
 
     master: {
         name: "Master",
-        pps: 7,
+        pps: 4,
         lookahead: 4,
         mistakeRate: 0,
         useHold: true,
@@ -502,7 +502,7 @@ const BOT_DIFFICULTIES = {
 
     impossible: {
         name: "Impossible",
-        pps: 10,
+        pps: 8,
         lookahead: 5,
         mistakeRate: 0,
         useHold: true,
