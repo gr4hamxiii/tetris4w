@@ -58,7 +58,9 @@ let battleRound = 1;
 
 // Battle Match Configuration
 
-const BATTLE_WINS_REQUIRED = 2;
+let selectedMatchFormat = 3;
+
+let BATTLE_WINS_REQUIRED = 2;
 
 const BATTLE_ROUND_DELAY = 3;
 
@@ -255,6 +257,15 @@ let backToBack = -1;
 // Game State
 let currentPiece = null;
 let gameRunning = false;
+// Starting Countdown State
+
+const START_COUNTDOWN_SECONDS = 3;
+
+let countdownTimer = null;
+
+let isCountingDown = false;
+
+let countdownValue = 0;
 let gameInterval = null;
 let dropSpeed = 800;
 
@@ -503,6 +514,44 @@ const BOT_DIFFICULTIES = {
 };
 
 let selectedBotDifficulty = "normal";
+
+// Match Format Selection
+
+document.querySelectorAll(".format-btn")
+    .forEach(button => {
+
+        button.addEventListener("click", () => {
+
+            selectedMatchFormat = Number(
+                button.dataset.format
+            );
+
+            BATTLE_WINS_REQUIRED = Math.ceil(
+                selectedMatchFormat / 2
+            );
+
+            document.querySelectorAll(".format-btn")
+                .forEach(btn => {
+
+                    btn.classList.toggle(
+                        "selected",
+                        btn === button
+                    );
+                });
+
+            document.getElementById("match-format-info")
+                .textContent =
+                    `First to ${BATTLE_WINS_REQUIRED} ${
+                        BATTLE_WINS_REQUIRED === 1
+                            ? "win"
+                            : "wins"
+                    }`;
+
+            document.getElementById("battle-format")
+                .textContent =
+                    `BEST OF ${selectedMatchFormat}`;
+        });
+    });
 // Bot Lookahead Configuration
 
 const BOT_LOOKAHEAD_DISCOUNT = 0.75;
@@ -1069,6 +1118,14 @@ function renderBot() {
     drawBotPiece();
     drawBotHold();
     drawBotNextQueue();
+
+    if (isCountingDown) {
+
+        drawStartingCountdown(
+            botCtx,
+            botCanvas
+        );
+    }
 }
 
 // Create Garbage Indicator
@@ -1676,6 +1733,48 @@ function resetEffects() {
 }
 
 
+// Draw Starting Countdown
+
+function drawStartingCountdown(
+    targetCtx,
+    targetCanvas
+) {
+
+    if (!isCountingDown) return;
+
+    targetCtx.save();
+
+    targetCtx.fillStyle =
+        "rgba(0, 0, 0, 0.45)";
+
+    targetCtx.fillRect(
+        0,
+        0,
+        targetCanvas.width,
+        targetCanvas.height
+    );
+
+    targetCtx.font = "bold 48px Arial";
+
+    targetCtx.fillStyle = "#ffffff";
+
+    targetCtx.textAlign = "center";
+
+    targetCtx.textBaseline = "middle";
+
+    targetCtx.shadowColor = "#22d3ee";
+
+    targetCtx.shadowBlur = 15;
+
+    targetCtx.fillText(
+        countdownValue,
+        targetCanvas.width / 2,
+        targetCanvas.height / 2
+    );
+
+    targetCtx.restore();
+}
+
 // Render Game
 function render() {
     drawBoard();
@@ -1686,6 +1785,11 @@ function render() {
 
     drawHold();
     drawNextQueue();
+
+    if (isCountingDown) {
+
+    drawStartingCountdown(ctx, canvas);
+}
 
     if (modeCompleted) {
 
@@ -6132,6 +6236,8 @@ function returnToMenu() {
         if (!confirmed) return;
     }
 
+cancelStartCountdown();
+
 stopBotLoop();
 
 cancelBattleRoundTimer();
@@ -6200,12 +6306,105 @@ resetBotEngine();
     });
 }
 
+// Cancel Starting Countdown
+
+function cancelStartCountdown() {
+
+    clearInterval(countdownTimer);
+
+    countdownTimer = null;
+
+    isCountingDown = false;
+
+    countdownValue = 0;
+}
+
+
+// Start Game Countdown
+
+function startGameCountdown() {
+
+    cancelStartCountdown();
+
+    isCountingDown = true;
+
+    countdownValue = START_COUNTDOWN_SECONDS;
+
+    gameRunning = false;
+
+    render();
+
+    playTone(440, 0.1, "sine", 0.5);
+
+    countdownTimer = setInterval(() => {
+
+        // Wait while settings or another tab is open
+
+        if (settingsOpen || document.hidden) {
+            return;
+        }
+
+        countdownValue--;
+
+        if (countdownValue <= 0) {
+
+            cancelStartCountdown();
+
+            beginGameplay();
+
+            return;
+        }
+
+        playTone(440, 0.1, "sine", 0.5);
+
+        render();
+
+    }, 1000);
+}
+
+
+// Begin Actual Gameplay
+
+function beginGameplay() {
+
+    gameRunning = true;
+
+    gameStartTime = performance.now();
+
+    modeStartTime = gameStartTime;
+
+    pauseStartTime = 0;
+
+    totalPausedTime = 0;
+
+    startGameLoop();
+
+    updateLockDelay();
+
+    startModeTimer();
+
+    if (currentMode === "bot") {
+
+        startBotLoop();
+    }
+
+    playTone(880, 0.2, "sine", 0.6);
+
+    showNotification("GO!", "#22c55e");
+
+    render();
+}
+
 // Start Game
 function startGame(continueBattle = false) {
 
-    stopBotLoop();
+cancelStartCountdown();
 
-    cancelBattleRoundTimer();
+stopBotLoop();
+
+cancelBattleRoundTimer();
+
+gameRunning = false;
 
     if (currentMode === "bot") {
 
@@ -6227,7 +6426,7 @@ function startGame(continueBattle = false) {
         battleRoundWinner = null;
     }
     piecesPlaced = 0;
-    gameStartTime = performance.now();
+    gameStartTime = 0;
     pauseStartTime = 0;
     totalPausedTime = 0;
 
@@ -6261,7 +6460,7 @@ function startGame(continueBattle = false) {
 
     isGameOver = false;
     isPaused = false;
-    gameRunning = true;
+    gameRunning = false;
 
     document.getElementById("start-btn").textContent =
         "Restart Game";
@@ -6269,36 +6468,38 @@ function startGame(continueBattle = false) {
     document.getElementById("pause-btn").textContent =
         "Pause";
 
-    fillNextQueue();
+// Prepare the player's pieces
 
-    updateStats();
-    updateModeDisplay();
-    spawnPiece();
+fillNextQueue();
 
-startGameLoop();
+updateStats();
 
-if (currentMode === "bot" && gameRunning) {
+updateModeDisplay();
+
+spawnPiece();
+
+
+// Prepare the bot's pieces
+
+if (currentMode === "bot") {
 
     fillBotNextQueue();
 
     spawnBotPiece();
 
-    startBotLoop();
-
-document.getElementById("start-btn")
-    .textContent = "Restart Match";
+    document.getElementById("start-btn")
+        .textContent = "Restart Match";
 }
 
-if (gameRunning) {
 
-    startModeTimer();
-}
-    render();
-    if (audioContext) {
-    audioContext.resume()
-        .then(() => playSound("start"))
-        .catch(() => {});
-}
+// Display all pieces before starting
+
+render();
+
+
+// Begin the countdown
+
+startGameCountdown();
 }
 
 // Button Events

@@ -156,8 +156,45 @@
 
     </div>
 
+    <div class="match-format-container">
+
+    <h3>SELECT MATCH FORMAT</h3>
+
+    <div class="match-format-options">
+
+        <button class="format-btn"
+                data-format="1">BO1</button>
+
+        <button class="format-btn selected"
+                data-format="3">BO3</button>
+
+        <button class="format-btn"
+                data-format="5">BO5</button>
+
+        <button class="format-btn"
+                data-format="7">BO7</button>
+
+        <button class="format-btn"
+                data-format="9">BO9</button>
+
+    </div>
+
+    <p id="match-format-info">
+        First to 2 wins
+    </p>
+
+</div>
+
     <button id="start-bot-btn">
         START BATTLE
+    </button>
+
+    <button
+        id="battle-records-btn"
+        class="menu-btn"
+        type="button"
+    >
+        BATTLE RECORDS
     </button>
 
 </section>
@@ -167,13 +204,7 @@
         <button id="back-menu-btn">
             ← Main Menu
         </button>
-        <button
-            id="battle-records-btn"
-            class="menu-btn"
-            type="button"
-        >
-            BATTLE RECORDS
-        </button>
+
         <h2 id="current-mode-name">MARATHON</h2>
     </div>
 
@@ -196,7 +227,7 @@
 
         <div class="battle-round-info">
             <span id="battle-round">ROUND 1</span>
-            <small>BEST OF 3</small>
+            <small id="battle-format">BEST OF 3</small>
         </div>
 
         <div>
