@@ -60,7 +60,105 @@
             <p>Keep the Streak</p>
         </button>
 
+        <button class="mode-card bot-mode" data-mode="bot">
+
+            <span class="mode-icon">⚔️</span>
+
+            <h3>VS BOT</h3>
+
+            <p>Battle against a computer opponent</p>
+
+            <span class="mode-detail">
+                6 Difficulty Levels
+            </span>
+
+        </button>
+
     </div>
+
+</section>
+<section id="bot-menu" class="bot-menu" hidden>
+
+    <button id="bot-back-btn" class="bot-back-btn">
+        ← Back to Main Menu
+    </button>
+
+    <h2 class="bot-menu-title">
+        VS BOT
+    </h2>
+
+    <p class="bot-menu-subtitle">
+        Select your opponent's difficulty
+    </p>
+
+    <div class="bot-difficulty-grid">
+
+        <button class="difficulty-card easy-bot"
+                data-difficulty="easy">
+
+            <h3>EASY</h3>
+            <strong>0.60 PPS</strong>
+            <p>Beginner opponent</p>
+
+        </button>
+
+        <button class="difficulty-card normal-bot"
+                data-difficulty="normal">
+
+            <h3>NORMAL</h3>
+            <strong>1.20 PPS</strong>
+            <p>Balanced opponent</p>
+
+        </button>
+
+        <button class="difficulty-card hard-bot"
+                data-difficulty="hard">
+
+            <h3>HARD</h3>
+            <strong>2.00 PPS</strong>
+            <p>Challenging opponent</p>
+
+        </button>
+
+        <button class="difficulty-card expert-bot"
+                data-difficulty="expert">
+
+            <h3>EXPERT</h3>
+            <strong>3.00 PPS</strong>
+            <p>Advanced opponent</p>
+
+        </button>
+
+        <button class="difficulty-card master-bot"
+                data-difficulty="master">
+
+            <h3>MASTER</h3>
+            <strong>7.00 PPS</strong>
+            <p>Elite opponent</p>
+
+        </button>
+
+        <button class="difficulty-card impossible-bot"
+                data-difficulty="impossible">
+
+            <h3>IMPOSSIBLE</h3>
+            <strong>10.00 PPS</strong>
+            <p>Maximum difficulty</p>
+
+        </button>
+
+    </div>
+
+    <div id="selected-bot-info">
+
+        Selected: 
+        <span id="selected-bot-name">NORMAL</span>
+
+    </div>
+
+    <button id="start-bot-btn">
+        START BATTLE
+    </button>
 
 </section>
     <div id="game-screen" hidden>
@@ -69,9 +167,48 @@
         <button id="back-menu-btn">
             ← Main Menu
         </button>
-
+        <button
+            id="battle-records-btn"
+            class="menu-btn"
+            type="button"
+        >
+            BATTLE RECORDS
+        </button>
         <h2 id="current-mode-name">MARATHON</h2>
     </div>
+
+    <div id="battle-header" class="battle-header" hidden>
+
+    <h2 id="battle-difficulty">
+        NORMAL BOT
+    </h2>
+
+    <p id="battle-target-pps">
+        1.20 PPS
+    </p>
+
+    <div class="battle-scoreboard">
+
+        <div>
+            <span>PLAYER</span>
+            <strong id="player-wins">0</strong>
+        </div>
+
+        <div class="battle-round-info">
+            <span id="battle-round">ROUND 1</span>
+            <small>BEST OF 3</small>
+        </div>
+
+        <div>
+            <span>BOT</span>
+            <strong id="bot-wins">0</strong>
+        </div>
+
+    </div>
+
+</div>
+
+<div id="battle-layout">
     <main class="game-container">
       <!-- Left Panel -->
       <aside class="left-panel">
@@ -147,10 +284,33 @@
         </div>
 
       </div>
+      <div id="player-battle-stats" hidden>
+
+          <div class="panel">
+              <h3>Combo</h3>
+              <p id="player-battle-combo">0</p>
+          </div>
+
+          <div class="panel">
+              <h3>Attack</h3>
+              <p id="player-attack">0</p>
+          </div>
+
+          <div class="panel">
+              <h3>Incoming</h3>
+              <p id="player-incoming">0</p>
+          </div>
+
+      </div>
       </aside>
 
       <!-- Game Board -->
       <section class="game-board" id="game-board">
+        <div id="player-board-label"
+            class="battle-board-label player-label"
+            hidden>
+            PLAYER
+        </div>
         <canvas id="board" width="96" height="624"></canvas>
 
         <div id="game-notification"></div>
@@ -169,6 +329,78 @@
         <button id="settings-btn">⚙ Settings</button>
       </aside>
     </main>
+    <section id="bot-area" class="bot-area" hidden>
+
+          <aside class="bot-left-panel">
+
+              <div class="panel">
+                  <h3>Hold</h3>
+                  <canvas id="bot-hold"
+                          width="96"
+                          height="80">
+                  </canvas>
+              </div>
+
+              <div class="panel">
+                  <h3>PPS</h3>
+                  <p id="bot-pps">0.00</p>
+              </div>
+
+              <div class="panel">
+                  <h3>Lines</h3>
+                  <p id="bot-lines">0</p>
+              </div>
+
+              <div class="panel">
+                  <h3>Combo</h3>
+                  <p id="bot-combo">0</p>
+              </div>
+
+              <div class="panel">
+                  <h3>Attack</h3>
+                  <p id="bot-attack">0</p>
+              </div>
+
+              <div class="panel">
+                  <h3>Incoming</h3>
+                  <p id="bot-incoming">0</p>
+              </div>
+
+          </aside>
+
+          <div class="bot-game-board">
+
+              <div class="battle-board-label bot-label">
+                  BOT
+              </div>
+
+              <canvas id="bot-board"
+                      width="96"
+                      height="624">
+              </canvas>
+
+              <div id="bot-notification"></div>
+
+          </div>
+
+          <aside class="bot-right-panel">
+
+              <div class="panel">
+
+                  <h3>Next</h3>
+
+                  <canvas id="bot-next"
+                          width="96"
+                          height="400">
+                  </canvas>
+
+              </div>
+
+          </aside>
+
+      </section>
+
+      </div>
     <div id="sprint-progress-container" hidden>
 
         <div class="sprint-progress-header">
@@ -377,5 +609,83 @@
     </div>
 
     <script src="script.js?v=1.0.1"></script>
+
+    <!-- Battle Records Modal -->
+
+<dialog id="battle-records-modal">
+
+    <div class="battle-records-content">
+
+        <h2>BATTLE RECORDS</h2>
+
+        <div class="battle-records-summary">
+
+            <div>
+                <span>MATCHES</span>
+                <strong id="records-matches">0</strong>
+            </div>
+
+            <div>
+                <span>WINS</span>
+                <strong id="records-wins">0</strong>
+            </div>
+
+            <div>
+                <span>LOSSES</span>
+                <strong id="records-losses">0</strong>
+            </div>
+
+            <div>
+                <span>WIN RATE</span>
+                <strong id="records-win-rate">0%</strong>
+            </div>
+
+        </div>
+
+        <div class="battle-records-table-wrapper">
+
+            <table class="battle-records-table">
+
+                <thead>
+
+                    <tr>
+                        <th>Difficulty</th>
+                        <th>Matches</th>
+                        <th>Wins</th>
+                        <th>Losses</th>
+                        <th>Rounds W/L</th>
+                        <th>Win Rate</th>
+                    </tr>
+
+                </thead>
+
+                <tbody id="battle-records-body">
+                </tbody>
+
+            </table>
+
+        </div>
+
+        <div class="battle-records-actions">
+
+            <button
+                id="reset-battle-records-btn"
+                type="button"
+            >
+                Reset Records
+            </button>
+
+            <button
+                id="close-battle-records-btn"
+                type="button"
+            >
+                Close
+            </button>
+
+        </div>
+
+    </div>
+
+</dialog>
   </body>
 </html>

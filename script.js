@@ -1,3 +1,11 @@
+const botCanvas = document.getElementById("bot-board");
+const botCtx = botCanvas.getContext("2d");
+
+const botHoldCanvas = document.getElementById("bot-hold");
+const botHoldCtx = botHoldCanvas.getContext("2d");
+
+const botNextCanvas = document.getElementById("bot-next");
+const botNextCtx = botNextCanvas.getContext("2d");
 
 // Canvas Setup
 const canvas = document.getElementById("board");
@@ -9,12 +17,96 @@ const holdCtx = holdCanvas.getContext("2d");
 const nextCanvas = document.getElementById("next");
 const nextCtx = nextCanvas.getContext("2d");
 
+// VS Bot State
+
+
+
+let botCurrentPiece = null;
+let botHeldPiece = null;
+let botNextQueue = [];
+
+let botLines = 0;
+let botCombo = -1;
+let botPiecesPlaced = 0;
+
+let playerAttack = 0;
+let botAttack = 0;
+
+let playerIncoming = 0;
+let botIncoming = 0;
+// Garbage System Configuration
+
+const GARBAGE_COLOR = "#64748b";
+
+const MAX_GARBAGE_PER_TURN = 8;
+
+// Battle Attack Configuration
+
+const LINE_ATTACK = [0, 0, 1, 2, 4];
+
+const SPIN_ATTACK = [0, 2, 4, 6, 8];
+
+const B2B_ATTACK_BONUS = 1;
+
+const PERFECT_CLEAR_ATTACK = 6;
+
+const MAX_COMBO_ATTACK = 5;
+
+let playerWins = 0;
+let botWins = 0;
+let battleRound = 1;
+
+// Battle Match Configuration
+
+const BATTLE_WINS_REQUIRED = 2;
+
+const BATTLE_ROUND_DELAY = 3;
+
+let battleMatchOver = false;
+
+let battleRoundTimer = null;
+
+let battleRoundWinner = null;
+// Battle Records Configuration
+
+const BATTLE_RECORDS_KEY =
+    "tetris4w_battle_records";
+
+let battleRecordSaved = false;
+
+let battleRecords = loadBattleRecords();
+// Bot Engine State
+
+let botBag = [];
+let botInterval = null;
+let botGameOver = false;
+let botBackToBack = -1;
+let botCanHold = true;
+
+// Bot Evaluation Weights
+
+const BOT_WEIGHTS = {
+    lines: 12,
+    holes: -18,
+    aggregateHeight: -0.6,
+    bumpiness: -0.8,
+    maxHeight: -1.5,
+    combo: 4,
+    perfectClear: 50,
+    danger: -8
+};
+
 // Game Configuration
 const COLS = 4;
 const ROWS = 26;
 const BLOCK_SIZE = 24;
 const NEXT_COUNT = 5;
 const PREVIEW_SIZE = 20;
+
+let botBoard = Array.from(
+    { length: ROWS },
+    () => Array(COLS).fill(0)
+);
 // Movement Configuration
 let DAS = 100;
 let ARR = 20;
@@ -321,8 +413,103 @@ const GAME_MODES = {
         timeLimit: null,
         fixedGravity: true,
         comboChallenge: true
+    },
+
+    bot: {
+    name: "VS BOT",
+    color: "#ef4444",
+    targetLines: null,
+    timeLimit: null,
+    fixedGravity: true,
+    comboChallenge: false
     }
 };
+
+// Bot Difficulty Configuration
+
+const BOT_DIFFICULTIES = {
+
+    easy: {
+        name: "Easy",
+        pps: 0.6,
+        lookahead: 0,
+        mistakeRate: 0.35,
+        useHold: false,
+        searchWidth: 1,
+        attackWeight: 0.5,
+        survivalWeight: 0.8,
+        comboWeight: 0.5
+    },
+
+    normal: {
+        name: "Normal",
+        pps: 1.2,
+        lookahead: 1,
+        mistakeRate: 0.18,
+        useHold: true,
+        searchWidth: 2,
+        attackWeight: 0.8,
+        survivalWeight: 1.0,
+        comboWeight: 0.8
+    },
+
+    hard: {
+        name: "Hard",
+        pps: 2,
+        lookahead: 2,
+        mistakeRate: 0.06,
+        useHold: true,
+        searchWidth: 3,
+        attackWeight: 1.0,
+        survivalWeight: 1.2,
+        comboWeight: 1.2
+    },
+
+    expert: {
+        name: "Expert",
+        pps: 3,
+        lookahead: 3,
+        mistakeRate: 0.01,
+        useHold: true,
+        searchWidth: 3,
+        attackWeight: 1.4,
+        survivalWeight: 1.4,
+        comboWeight: 1.5
+    },
+
+    master: {
+        name: "Master",
+        pps: 7,
+        lookahead: 4,
+        mistakeRate: 0,
+        useHold: true,
+        searchWidth: 2,
+        attackWeight: 1.8,
+        survivalWeight: 1.6,
+        comboWeight: 2.0
+    },
+
+    impossible: {
+        name: "Impossible",
+        pps: 10,
+        lookahead: 5,
+        mistakeRate: 0,
+        useHold: true,
+        searchWidth: 2,
+        attackWeight: 2.2,
+        survivalWeight: 2.0,
+        comboWeight: 2.5
+    }
+};
+
+let selectedBotDifficulty = "normal";
+// Bot Lookahead Configuration
+
+const BOT_LOOKAHEAD_DISCOUNT = 0.75;
+
+const BOT_HOLD_PENALTY = 0.5;
+
+const BOT_TOP_OUT_PENALTY = -10000;
 
 let modeTimer = null;
 let modeStartTime = 0;
@@ -658,6 +845,42 @@ function getRandomType() {
 
     return bag.pop();
 }
+// Bot 7-Bag Randomizer
+
+function refillBotBag() {
+
+    botBag = Object.keys(SHAPES);
+
+    for (let i = botBag.length - 1; i > 0; i--) {
+
+        const j = Math.floor(
+            Math.random() * (i + 1)
+        );
+
+        [botBag[i], botBag[j]] =
+            [botBag[j], botBag[i]];
+    }
+}
+
+
+function getBotRandomType() {
+
+    if (botBag.length === 0) {
+        refillBotBag();
+    }
+
+    return botBag.pop();
+}
+
+
+function fillBotNextQueue() {
+
+    while (botNextQueue.length < NEXT_COUNT) {
+
+        botNextQueue.push(getBotRandomType());
+
+    }
+}
 
 // Fill Next Piece Queue
 function fillNextQueue() {
@@ -713,6 +936,353 @@ function drawBoard() {
             drawBlock(col, row, color);
         }
     }
+}
+
+function drawBotBlock(x, y, color) {
+
+    botCtx.fillStyle = color;
+
+    botCtx.fillRect(
+        x * BLOCK_SIZE + 1,
+        y * BLOCK_SIZE + 1,
+        BLOCK_SIZE - 2,
+        BLOCK_SIZE - 2
+    );
+}
+
+
+function drawBotBoard() {
+
+    botCtx.fillStyle = "#080c14";
+
+    botCtx.fillRect(
+        0,
+        0,
+        botCanvas.width,
+        botCanvas.height
+    );
+
+    for (let row = 0; row < ROWS; row++) {
+
+        for (let col = 0; col < COLS; col++) {
+
+            drawBotBlock(
+                col,
+                row,
+                botBoard[row][col] || "#171e2b"
+            );
+
+        }
+    }
+}
+
+
+function drawBotPiece() {
+
+    if (!botCurrentPiece) return;
+
+    botCurrentPiece.shape.forEach((row, y) => {
+
+        row.forEach((value, x) => {
+
+            if (value) {
+
+                drawBotBlock(
+                    botCurrentPiece.x + x,
+                    botCurrentPiece.y + y,
+                    botCurrentPiece.color
+                );
+
+            }
+
+        });
+
+    });
+}
+
+
+function drawBotHold() {
+
+    botHoldCtx.clearRect(
+        0,
+        0,
+        botHoldCanvas.width,
+        botHoldCanvas.height
+    );
+
+    drawPreviewPiece(
+        botHoldCtx,
+        botHeldPiece,
+        botHoldCanvas.width,
+        botHoldCanvas.height
+    );
+}
+
+
+function drawBotNextQueue() {
+
+    botNextCtx.clearRect(
+        0,
+        0,
+        botNextCanvas.width,
+        botNextCanvas.height
+    );
+
+    const slotHeight =
+        botNextCanvas.height / NEXT_COUNT;
+
+    botNextQueue.slice(0, NEXT_COUNT)
+        .forEach((type, index) => {
+
+            const offsetY = index * slotHeight;
+
+            drawPreviewPiece(
+                botNextCtx,
+                type,
+                botNextCanvas.width,
+                slotHeight,
+                offsetY
+            );
+
+            if (index < NEXT_COUNT - 1) {
+
+                botNextCtx.fillStyle = "#293347";
+
+                botNextCtx.fillRect(
+                    8,
+                    offsetY + slotHeight - 1,
+                    botNextCanvas.width - 16,
+                    1
+                );
+
+            }
+
+        });
+}
+
+
+function renderBot() {
+
+    if (currentMode !== "bot") return;
+
+    drawBotBoard();
+    drawBotPiece();
+    drawBotHold();
+    drawBotNextQueue();
+}
+
+// Create Garbage Indicator
+
+function createGarbageIndicator(
+    boardCanvas,
+    indicatorId
+) {
+
+    if (!boardCanvas) return;
+
+    if (
+        document.getElementById(indicatorId)
+    ) return;
+
+    const wrapper =
+        document.createElement("div");
+
+    wrapper.className =
+        "garbage-board-wrapper";
+
+    boardCanvas.parentNode.insertBefore(
+        wrapper,
+        boardCanvas
+    );
+
+    wrapper.appendChild(boardCanvas);
+
+    const indicator =
+        document.createElement("div");
+
+    indicator.id = indicatorId;
+
+    indicator.className =
+        "garbage-indicator";
+
+indicator.hidden = currentMode !== "bot";
+
+    indicator.innerHTML = `
+        <div class="garbage-indicator-fill">
+
+            <span class="garbage-indicator-count">
+                0
+            </span>
+
+        </div>
+    `;
+
+    wrapper.appendChild(indicator);
+}
+
+// Update Garbage Indicator
+
+function updateGarbageIndicator(
+    indicatorId,
+    incoming
+) {
+
+    const indicator =
+        document.getElementById(indicatorId);
+
+    if (!indicator) return;
+
+    indicator.hidden =
+        currentMode !== "bot";
+
+    const fill = indicator.querySelector(
+        ".garbage-indicator-fill"
+    );
+
+    const count = indicator.querySelector(
+        ".garbage-indicator-count"
+    );
+
+    const percentage = Math.min(
+        100,
+        (Math.max(0, incoming) / ROWS) * 100
+    );
+
+    fill.style.height = `${percentage}%`;
+
+    count.textContent = incoming;
+
+    count.style.display =
+        incoming > 0 ? "block" : "none";
+
+    // Change color based on incoming garbage
+
+    let color;
+
+    if (incoming >= 12) {
+
+        color = "#ef4444";
+
+    } else if (incoming >= 6) {
+
+        color = "#f97316";
+
+    } else {
+
+        color = "#eab308";
+    }
+
+    fill.style.background = color;
+
+    count.style.color = color;
+
+    // Display individual garbage segments
+
+    fill.style.backgroundImage = `
+        repeating-linear-gradient(
+            to top,
+            transparent 0,
+            transparent calc(
+                ${indicator.clientHeight / ROWS}px - 1px
+            ),
+            rgba(0, 0, 0, 0.35) calc(
+                ${indicator.clientHeight / ROWS}px - 1px
+            ),
+            rgba(0, 0, 0, 0.35)
+                ${indicator.clientHeight / ROWS}px
+        )
+    `;
+}
+
+function updateBattleStats() {
+
+    if (currentMode !== "bot") return;
+
+    const config =
+        BOT_DIFFICULTIES[selectedBotDifficulty];
+
+    document.getElementById("battle-difficulty")
+        .textContent = `${config.name} BOT`;
+
+    document.getElementById("battle-difficulty")
+        .style.color = config.color;
+
+    document.getElementById("battle-target-pps")
+        .textContent = `${config.pps.toFixed(2)} PPS`;
+
+    document.getElementById("player-wins")
+        .textContent = playerWins;
+
+    document.getElementById("bot-wins")
+        .textContent = botWins;
+
+const roundDisplay =
+    document.getElementById("battle-round");
+
+if (battleMatchOver) {
+
+    roundDisplay.textContent =
+        "MATCH COMPLETE";
+
+} else if (battleRoundTimer === null) {
+
+    roundDisplay.textContent =
+        `ROUND ${battleRound}`;
+}
+
+    document.getElementById("player-battle-combo")
+        .textContent = Math.max(0, combo);
+
+    document.getElementById("bot-combo")
+        .textContent = Math.max(0, botCombo);
+
+    document.getElementById("bot-lines")
+        .textContent = botLines;
+
+    document.getElementById("player-attack")
+        .textContent = playerAttack;
+
+    document.getElementById("bot-attack")
+        .textContent = botAttack;
+
+    document.getElementById("player-incoming")
+        .textContent = playerIncoming;
+
+    document.getElementById("bot-incoming")
+        .textContent = botIncoming;
+
+    const elapsed = getActiveGameTime();
+
+    const botPPS = elapsed > 0
+        ? botPiecesPlaced / elapsed
+        : 0;
+
+    document.getElementById("bot-pps")
+        .textContent = botPPS.toFixed(2);
+
+            // Initialize garbage indicators
+
+    createGarbageIndicator(
+        canvas,
+        "player-garbage-indicator"
+    );
+
+    createGarbageIndicator(
+        botCanvas,
+        "bot-garbage-indicator"
+    );
+
+    // Update incoming garbage indicators
+
+    updateGarbageIndicator(
+        "player-garbage-indicator",
+        playerIncoming
+    );
+
+    updateGarbageIndicator(
+        "bot-garbage-indicator",
+        botIncoming
+    );
 }
 
 // Draw Current Piece
@@ -1129,7 +1699,12 @@ function render() {
 
         drawPaused();
 
-    }
+    }  if (currentMode === "bot") {
+
+            renderBot();
+
+            updateBattleStats();
+        }
 }
 
 
@@ -1161,6 +1736,1812 @@ function isValidMove(shape, offsetX, offsetY) {
     return true;
 }
 
+// Bot Collision Detection
+
+function isValidBotMove(
+    shape,
+    offsetX,
+    offsetY,
+    targetBoard = botBoard
+) {
+
+    for (let y = 0; y < shape.length; y++) {
+
+        for (let x = 0; x < shape[y].length; x++) {
+
+            if (!shape[y][x]) continue;
+
+            const newX = offsetX + x;
+            const newY = offsetY + y;
+
+            if (
+                newX < 0 ||
+                newX >= COLS ||
+                newY < 0 ||
+                newY >= ROWS
+            ) {
+                return false;
+            }
+
+            if (targetBoard[newY][newX] !== 0) {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+// Spawn Bot Piece
+
+function spawnBotPiece() {
+
+    if (botGameOver) return;
+
+    fillBotNextQueue();
+
+    const type = botNextQueue.shift();
+
+    botCurrentPiece = createPiece(type);
+
+    fillBotNextQueue();
+
+    botCanHold = true;
+
+    if (!isValidBotMove(
+        botCurrentPiece.shape,
+        botCurrentPiece.x,
+        botCurrentPiece.y
+    )) {
+
+        endBotGame();
+
+        return;
+    }
+}
+
+// Bot Hold System
+
+function holdBotPiece() {
+
+    if (
+        !botCurrentPiece ||
+        !botCanHold ||
+        botGameOver ||
+        !gameRunning ||
+        isPaused
+    ) return false;
+
+    const currentType = botCurrentPiece.type;
+
+    const nextType =
+        botHeldPiece || botNextQueue[0];
+
+    if (!nextType) return false;
+
+    const replacement = createPiece(nextType);
+
+    if (!isValidBotMove(
+        replacement.shape,
+        replacement.x,
+        replacement.y,
+        botBoard
+    )) return false;
+
+    if (!botHeldPiece) {
+
+        botNextQueue.shift();
+
+        fillBotNextQueue();
+    }
+
+    botHeldPiece = currentType;
+
+    botCurrentPiece = replacement;
+
+    botCanHold = false;
+
+    renderBot();
+
+    return true;
+}
+
+// Calculate Garbage Attack
+
+function calculateAttack(
+    cleared,
+    spin,
+    comboCount,
+    b2bCount,
+    perfectClear
+) {
+
+    if (cleared <= 0) return 0;
+
+    let attack = spin
+        ? SPIN_ATTACK[cleared] || 0
+        : LINE_ATTACK[cleared] || 0;
+
+    // Combo attack bonus
+
+    const comboBonus = Math.min(
+        MAX_COMBO_ATTACK,
+        Math.floor(
+            Math.max(0, comboCount) / 2
+        )
+    );
+
+    attack += comboBonus;
+
+    // Back-to-back attack bonus
+
+    if (
+        b2bCount >= 1 &&
+        (cleared === 4 || spin)
+    ) {
+
+        attack += B2B_ATTACK_BONUS;
+    }
+
+    // Perfect clear attack bonus
+
+    if (perfectClear) {
+
+        attack += PERFECT_CLEAR_ATTACK;
+    }
+
+    return attack;
+}
+
+// Send Attack and Cancel Incoming Garbage
+
+function sendBattleAttack(attacker, amount) {
+
+    if (
+        currentMode !== "bot" ||
+        !gameRunning ||
+        isGameOver ||
+        botGameOver ||
+        !Number.isInteger(amount) ||
+        amount <= 0
+    ) return;
+
+    let cancelled = 0;
+
+    if (attacker === "player") {
+
+        // Cancel player's incoming garbage
+
+        cancelled = Math.min(
+            playerIncoming,
+            amount
+        );
+
+        playerIncoming -= cancelled;
+
+        amount -= cancelled;
+
+        // Send remaining attack to bot
+
+        if (amount > 0) {
+
+            playerAttack += amount;
+
+            queueGarbage("bot", amount);
+        }
+
+    } else if (attacker === "bot") {
+
+        // Cancel bot's incoming garbage
+
+        cancelled = Math.min(
+            botIncoming,
+            amount
+        );
+
+        botIncoming -= cancelled;
+
+        amount -= cancelled;
+
+        // Send remaining attack to player
+
+        if (amount > 0) {
+
+            botAttack += amount;
+
+            queueGarbage("player", amount);
+        }
+
+    } else {
+
+        return;
+    }
+
+    updateBattleStats();
+}
+
+// Generate Garbage Lines
+function generateGarbageLines(amount) {
+
+    const garbageLines = [];
+
+    const holeColumn = Math.floor(
+        Math.random() * COLS
+    );
+
+    for (let i = 0; i < amount; i++) {
+
+        const row = Array(COLS).fill(
+            GARBAGE_COLOR
+        );
+
+        row[holeColumn] = 0;
+
+        garbageLines.push(row);
+    }
+
+    return garbageLines;
+}
+
+// Insert Garbage Into Board
+
+function insertGarbage(targetBoard, amount) {
+
+    if (
+        !Number.isInteger(amount) ||
+        amount <= 0
+    ) return true;
+
+    if (amount > ROWS) return false;
+
+    // Check for garbage overflow
+
+    for (let i = 0; i < amount; i++) {
+
+        if (
+            targetBoard[i].some(
+                cell => cell !== 0
+            )
+        ) {
+
+            return false;
+        }
+    }
+
+    const garbageLines =
+        generateGarbageLines(amount);
+
+    // Remove rows from the top
+
+    targetBoard.splice(0, amount);
+
+    // Add garbage rows at the bottom
+
+    targetBoard.push(...garbageLines);
+
+    return true;
+}
+
+// Queue Incoming Garbage
+
+function queueGarbage(target, amount) {
+
+    if (
+        currentMode !== "bot" ||
+        !gameRunning ||
+        isGameOver ||
+        !Number.isInteger(amount) ||
+        amount <= 0
+    ) return;
+
+    if (target === "player") {
+
+        playerIncoming += amount;
+
+    } else if (target === "bot") {
+
+        botIncoming += amount;
+
+    } else {
+
+        return;
+    }
+
+    updateBattleStats();
+}
+
+// Process Player Incoming Garbage
+
+function processPlayerGarbage() {
+
+    if (
+        currentMode !== "bot" ||
+        !gameRunning ||
+        playerIncoming <= 0
+    ) return true;
+
+    const amount = Math.min(
+        playerIncoming,
+        MAX_GARBAGE_PER_TURN
+    );
+
+    playerIncoming -= amount;
+
+    const success = insertGarbage(
+        board,
+        amount
+    );
+
+    updateBattleStats();
+
+    if (!success) {
+
+        gameOver();
+
+        return false;
+    }
+
+    return true;
+}
+
+
+// Process Bot Incoming Garbage
+
+function processBotGarbage() {
+
+    if (
+        currentMode !== "bot" ||
+        !gameRunning ||
+        botIncoming <= 0
+    ) return true;
+
+    const amount = Math.min(
+        botIncoming,
+        MAX_GARBAGE_PER_TURN
+    );
+
+    botIncoming -= amount;
+
+    const success = insertGarbage(
+        botBoard,
+        amount
+    );
+
+    updateBattleStats();
+
+    if (!success) {
+
+        endBotGame();
+
+        return false;
+    }
+
+    return true;
+}
+
+// Bot Line Clearing
+function clearBotLines() {
+
+    let cleared = 0;
+
+    botBoard = botBoard.filter(row => {
+
+        if (row.every(cell => cell !== 0)) {
+
+            cleared++;
+
+            return false;
+        }
+
+        return true;
+    });
+
+    while (botBoard.length < ROWS) {
+
+        botBoard.unshift(
+            Array(COLS).fill(0)
+        );
+    }
+
+    if (cleared > 0) {
+
+        botLines += cleared;
+
+        botCombo++;
+
+        if (cleared === 4) {
+
+            botBackToBack++;
+
+        } else {
+
+            botBackToBack = -1;
+        }
+
+    } else {
+
+        botCombo = -1;
+    }
+
+    // Generate bot battle attack
+
+    if (
+        currentMode === "bot" &&
+        cleared > 0
+    ) {
+
+        const perfectClear = botBoard.every(
+            row => row.every(
+                cell => cell === 0
+            )
+        );
+
+        const attack = calculateAttack(
+            cleared,
+            null,
+            botCombo,
+            botBackToBack,
+            perfectClear
+        );
+
+        sendBattleAttack(
+            "bot",
+            attack
+        );
+    }
+
+    return cleared;
+}
+
+// Lock Bot Piece
+
+function lockBotPiece() {
+
+    if (
+        !botCurrentPiece ||
+        botGameOver ||
+        !gameRunning ||
+        isPaused
+    ) return;
+
+    botCurrentPiece.shape.forEach((row, y) => {
+
+        row.forEach((value, x) => {
+
+            if (value) {
+
+                botBoard[
+                    botCurrentPiece.y + y
+                ][
+                    botCurrentPiece.x + x
+                ] = botCurrentPiece.color;
+
+            }
+
+        });
+
+    });
+
+    botPiecesPlaced++;
+
+    const cleared = clearBotLines();
+
+    // Garbage rises only when no lines are cleared
+
+    if (cleared === 0) {
+
+        if (!processBotGarbage()) {
+
+            return;
+        }
+    }
+
+    spawnBotPiece();
+
+    renderBot();
+
+    updateBattleStats();
+}
+
+
+// Simulate Bot Placement
+
+function simulateBotPlacement(
+    shape,
+    offsetX,
+    offsetY,
+    sourceBoard = botBoard
+) {
+
+    let simulatedBoard =
+        sourceBoard.map(row => [...row]);
+
+    shape.forEach((row, y) => {
+
+        row.forEach((value, x) => {
+
+            if (value) {
+
+                simulatedBoard[offsetY + y]
+                    [offsetX + x] = 1;
+            }
+        });
+    });
+
+    let cleared = 0;
+
+    simulatedBoard = simulatedBoard.filter(row => {
+
+        if (row.every(cell => cell !== 0)) {
+
+            cleared++;
+
+            return false;
+        }
+
+        return true;
+    });
+
+    while (simulatedBoard.length < ROWS) {
+
+        simulatedBoard.unshift(
+            Array(COLS).fill(0)
+        );
+    }
+
+    return {
+        board: simulatedBoard,
+        cleared: cleared
+    };
+}
+
+// Analyze Bot Board
+
+function analyzeBotBoard(targetBoard) {
+
+    const heights = Array(COLS).fill(0);
+
+    let holes = 0;
+    let aggregateHeight = 0;
+    let bumpiness = 0;
+
+    for (let col = 0; col < COLS; col++) {
+
+        let blockFound = false;
+
+        for (let row = 0; row < ROWS; row++) {
+
+            if (targetBoard[row][col] !== 0) {
+
+                if (!blockFound) {
+
+                    heights[col] = ROWS - row;
+
+                    blockFound = true;
+                }
+
+            } else if (blockFound) {
+
+                holes++;
+            }
+        }
+
+        aggregateHeight += heights[col];
+    }
+
+    for (let col = 0; col < COLS - 1; col++) {
+
+        bumpiness += Math.abs(
+            heights[col] - heights[col + 1]
+        );
+    }
+
+    const maxHeight = Math.max(...heights);
+
+    const perfectClear = targetBoard.every(
+        row => row.every(cell => cell === 0)
+    );
+
+    const danger = Math.max(
+        0,
+        maxHeight - (ROWS - 8)
+    );
+
+    return {
+        heights,
+        holes,
+        aggregateHeight,
+        bumpiness,
+        maxHeight,
+        perfectClear,
+        danger
+    };
+}
+
+// Evaluate Bot Placement
+
+function evaluateBotPlacement(
+    targetBoard,
+    cleared,
+    currentCombo = botCombo
+) {
+
+    const analysis = analyzeBotBoard(targetBoard);
+
+    const nextCombo = cleared > 0
+        ? currentCombo + 1
+        : -1;
+
+    let evaluation = 0;
+
+    evaluation += cleared *
+        BOT_WEIGHTS.lines;
+
+    evaluation += analysis.holes *
+        BOT_WEIGHTS.holes;
+
+    evaluation += analysis.aggregateHeight *
+        BOT_WEIGHTS.aggregateHeight;
+
+    evaluation += analysis.bumpiness *
+        BOT_WEIGHTS.bumpiness;
+
+    evaluation += analysis.maxHeight *
+        BOT_WEIGHTS.maxHeight;
+
+    evaluation += analysis.danger *
+        BOT_WEIGHTS.danger;
+
+    if (cleared > 0) {
+
+        evaluation += Math.max(0, nextCombo) *
+            BOT_WEIGHTS.combo;
+    }
+
+    if (analysis.perfectClear && cleared > 0) {
+
+        evaluation += BOT_WEIGHTS.perfectClear;
+    }
+
+    return evaluation;
+}
+
+// Generate Reachable Bot Placements
+
+function getBotPlacements(
+    piece,
+    targetBoard = botBoard
+) {
+
+    if (!piece) return [];
+
+    if (!isValidBotMove(
+        piece.shape,
+        piece.x,
+        piece.y,
+        targetBoard
+    )) return [];
+
+    const placements = [];
+    const visited = new Set();
+    const placementKeys = new Set();
+
+    const queue = [{
+        ...piece,
+        shape: piece.shape.map(row => [...row])
+    }];
+
+    let queueIndex = 0;
+
+    while (queueIndex < queue.length) {
+
+        const state = queue[queueIndex++];
+
+        const stateKey =
+            `${state.x},${state.y},${state.rotation}`;
+
+        if (visited.has(stateKey)) continue;
+
+        visited.add(stateKey);
+
+        // Calculate hard drop position
+
+        let dropY = state.y;
+
+        while (isValidBotMove(
+            state.shape,
+            state.x,
+            dropY + 1,
+            targetBoard
+        )) {
+
+            dropY++;
+        }
+
+        const placementKey =
+            `${state.x},${dropY},${state.rotation}`;
+
+        if (!placementKeys.has(placementKey)) {
+
+            placementKeys.add(placementKey);
+
+            placements.push({
+                x: state.x,
+                y: dropY,
+                shape: state.shape.map(
+                    row => [...row]
+                ),
+                rotation: state.rotation
+            });
+        }
+
+        // Evaluate horizontal movement
+
+        for (const direction of [-1, 1]) {
+
+            const newX = state.x + direction;
+
+            if (isValidBotMove(
+                state.shape,
+                newX,
+                state.y,
+                targetBoard
+            )) {
+
+                queue.push({
+                    ...state,
+                    x: newX
+                });
+            }
+        }
+
+        // Evaluate clockwise and
+        // counterclockwise rotations
+
+        if (state.type !== "O") {
+
+            for (const direction of [1, -1]) {
+
+                const rotated = rotateBotPiece(
+                    state,
+                    direction,
+                    targetBoard
+                );
+
+                if (rotated) {
+
+                    queue.push(rotated);
+                }
+            }
+        }
+
+        // Evaluate downward movement
+
+        if (isValidBotMove(
+            state.shape,
+            state.x,
+            state.y + 1,
+            targetBoard
+        )) {
+
+            queue.push({
+                ...state,
+                y: state.y + 1
+            });
+        }
+    }
+
+    return placements;
+}
+
+// Rotate Bot Piece
+
+function rotateBotPiece(
+    piece,
+    direction = 1,
+    targetBoard = botBoard
+) {
+
+    if (!piece || piece.type === "O") {
+        return null;
+    }
+
+    const oldRotation = piece.rotation;
+
+    const newRotation =
+        (oldRotation + direction + 4) % 4;
+
+    let rotated;
+
+    if (direction === 1) {
+
+        // Clockwise rotation
+
+        rotated = piece.shape[0].map(
+            (_, index) =>
+                piece.shape.map(
+                    row => row[index]
+                ).reverse()
+        );
+
+    } else {
+
+        // Counterclockwise rotation
+
+        rotated = piece.shape[0].map(
+            (_, index) =>
+                piece.shape.map(
+                    row => row[index]
+                )
+        ).reverse();
+    }
+
+    const kickTable =
+        piece.type === "I"
+            ? I_KICKS
+            : JLSTZ_KICKS;
+
+    const kickKey =
+        `${oldRotation}>${newRotation}`;
+
+    const kicks = kickTable[kickKey];
+
+    for (const [kickX, kickY] of kicks) {
+
+        const newX = piece.x + kickX;
+        const newY = piece.y - kickY;
+
+        if (isValidBotMove(
+            rotated,
+            newX,
+            newY,
+            targetBoard
+        )) {
+
+            return {
+                ...piece,
+                shape: rotated,
+                x: newX,
+                y: newY,
+                rotation: newRotation
+            };
+        }
+    }
+
+    return null;
+}
+
+// Adaptive Bot Strategy
+
+function evaluateBotStrategy(
+    targetBoard,
+    cleared,
+    currentCombo
+) {
+
+    const config =
+        BOT_DIFFICULTIES[selectedBotDifficulty];
+
+    let highestStack = 0;
+
+    for (let y = 0; y < ROWS; y++) {
+
+        if (
+            targetBoard[y].some(
+                cell => cell !== 0
+            )
+        ) {
+
+            highestStack = ROWS - y;
+
+            break;
+        }
+    }
+
+    const dangerLevel =
+        highestStack / ROWS;
+
+    let evaluation = 0;
+
+    // Estimate potential garbage attack
+
+    const nextCombo = cleared > 0
+        ? currentCombo + 1
+        : -1;
+
+    const perfectClear = targetBoard.every(
+        row => row.every(cell => cell === 0)
+    );
+
+    const estimatedAttack = calculateAttack(
+        cleared,
+        null,
+        nextCombo,
+        0,
+        perfectClear
+    );
+
+    evaluation +=
+        estimatedAttack *
+        config.attackWeight *
+        5;
+
+    // Reward maintaining combos
+
+    if (cleared > 0) {
+
+        evaluation +=
+            Math.max(0, nextCombo) *
+            config.comboWeight *
+            2;
+
+    } else if (currentCombo >= 0) {
+
+        evaluation -=
+            (currentCombo + 1) *
+            config.comboWeight *
+            2;
+    }
+
+    // Penalize dangerous stack heights
+
+    evaluation -=
+        Math.pow(dangerLevel, 3) *
+        config.survivalWeight *
+        100;
+
+    // Emergency survival priority
+
+    if (dangerLevel >= 0.7) {
+
+        evaluation -=
+            (dangerLevel - 0.7) *
+            config.survivalWeight *
+            200;
+
+        evaluation +=
+            cleared *
+            config.survivalWeight *
+            10;
+    }
+
+    return evaluation;
+}
+
+// Evaluate Bot Candidates
+
+function evaluateBotCandidates(
+    piece,
+    targetBoard,
+    currentCombo
+) {
+
+    const placements = getBotPlacements(
+        piece,
+        targetBoard
+    );
+
+    return placements.map(placement => {
+
+        const simulation = simulateBotPlacement(
+            placement.shape,
+            placement.x,
+            placement.y,
+            targetBoard
+        );
+
+const baseEvaluation = evaluateBotPlacement(
+    simulation.board,
+    simulation.cleared,
+    currentCombo
+);
+
+const strategyEvaluation = evaluateBotStrategy(
+    simulation.board,
+    simulation.cleared,
+    currentCombo
+);
+
+const evaluation =
+    baseEvaluation + strategyEvaluation;
+
+        return {
+            ...placement,
+
+            board: simulation.board,
+
+            cleared: simulation.cleared,
+
+            evaluation,
+
+            nextCombo:
+                simulation.cleared > 0
+                    ? currentCombo + 1
+                    : -1
+        };
+
+    }).sort(
+        (a, b) => b.evaluation - a.evaluation
+    );
+}
+
+
+// Evaluate Future Bot Placements
+
+function evaluateBotLookahead(
+    targetBoard,
+    queue,
+    depth,
+    currentCombo
+) {
+
+    if (
+        depth <= 0 ||
+        queue.length === 0
+    ) return 0;
+
+    let boardState = targetBoard;
+
+    let comboState = currentCombo;
+
+    let totalEvaluation = 0;
+
+    const steps = Math.min(
+        depth,
+        queue.length
+    );
+
+    for (let i = 0; i < steps; i++) {
+
+        const piece = createPiece(queue[i]);
+
+        const candidates = evaluateBotCandidates(
+            piece,
+            boardState,
+            comboState
+        );
+
+        if (candidates.length === 0) {
+
+            return totalEvaluation +
+                BOT_TOP_OUT_PENALTY;
+        }
+
+        const best = candidates[0];
+
+        totalEvaluation +=
+            best.evaluation *
+            Math.pow(BOT_LOOKAHEAD_DISCOUNT, i);
+
+        boardState = best.board;
+
+        comboState = best.nextCombo;
+    }
+
+    return totalEvaluation;
+}
+
+// Intelligent Bot Placement
+function chooseBotPlacement() {
+
+    if (!botCurrentPiece) return null;
+
+    const config =
+        BOT_DIFFICULTIES[selectedBotDifficulty];
+
+    const candidates = [];
+
+    // Evaluate current piece
+
+    const currentPlacements =
+        evaluateBotCandidates(
+            botCurrentPiece,
+            botBoard,
+            botCombo
+        );
+
+    currentPlacements.forEach(placement => {
+
+        candidates.push({
+            ...placement,
+            useHold: false,
+            futureQueue: [...botNextQueue]
+        });
+    });
+// Evaluate holding the current piece
+
+if (botCanHold && config.useHold) {
+
+        const holdType =
+            botHeldPiece || botNextQueue[0];
+
+        if (holdType) {
+
+            const holdPiece = createPiece(holdType);
+
+            const holdPlacements =
+                evaluateBotCandidates(
+                    holdPiece,
+                    botBoard,
+                    botCombo
+                );
+
+            const futureQueue = botHeldPiece
+                ? [...botNextQueue]
+                : botNextQueue.slice(1);
+
+            holdPlacements.forEach(placement => {
+
+                candidates.push({
+                    ...placement,
+
+                    evaluation:
+                        placement.evaluation -
+                        BOT_HOLD_PENALTY,
+
+                    useHold: true,
+
+                    futureQueue
+                });
+            });
+        }
+    }
+
+    if (candidates.length === 0) return null;
+
+    candidates.sort(
+        (a, b) => b.evaluation - a.evaluation
+    );
+
+    // Difficulty-based mistakes
+
+// Difficulty-based mistakes
+
+if (
+    candidates.length > 1 &&
+    Math.random() < config.mistakeRate
+) {
+
+    const mistakeRange = {
+        easy: 12,
+        normal: 8,
+        hard: 4,
+        expert: 2,
+        master: 1,
+        impossible: 1
+    };
+
+    const alternatives = candidates.slice(
+        1,
+        1 + mistakeRange[selectedBotDifficulty]
+    );
+
+    const index = Math.floor(
+        Math.random() * alternatives.length
+    );
+
+    return alternatives[index];
+}
+
+    // Select promising candidates
+
+const shortlisted = [
+    ...candidates.filter(
+        candidate => !candidate.useHold
+    ).slice(0, config.searchWidth),
+
+    ...candidates.filter(
+        candidate => candidate.useHold
+    ).slice(0, config.searchWidth)
+];
+
+    // Evaluate upcoming pieces
+
+    for (const candidate of shortlisted) {
+
+        const futureEvaluation =
+            evaluateBotLookahead(
+                candidate.board,
+                candidate.futureQueue,
+                config.lookahead,
+                candidate.nextCombo
+            );
+
+        candidate.finalEvaluation =
+            candidate.evaluation +
+            futureEvaluation *
+            BOT_LOOKAHEAD_DISCOUNT;
+    }
+
+    shortlisted.sort(
+        (a, b) =>
+            b.finalEvaluation -
+            a.finalEvaluation
+    );
+
+    return shortlisted[0];
+}
+
+
+// Execute Intelligent Bot Turn
+
+function executeBotTurn() {
+
+    if (
+        currentMode !== "bot" ||
+        !gameRunning ||
+        isPaused ||
+        botGameOver ||
+        !botCurrentPiece
+    ) return;
+
+    const placement = chooseBotPlacement();
+
+    if (!placement) {
+
+        endBotGame();
+
+        return;
+    }
+
+    // Execute hold decision
+
+    if (placement.useHold) {
+
+        if (!holdBotPiece()) {
+
+            endBotGame();
+
+            return;
+        }
+    }
+
+    // Execute selected placement
+
+    botCurrentPiece.x = placement.x;
+    botCurrentPiece.y = placement.y;
+
+    botCurrentPiece.shape = placement.shape.map(
+        row => [...row]
+    );
+
+    botCurrentPiece.rotation = placement.rotation;
+
+    lockBotPiece();
+}
+
+// Start Bot Game Loop
+
+function startBotLoop() {
+
+    stopBotLoop();
+
+    if (
+        currentMode !== "bot" ||
+        !gameRunning ||
+        isPaused ||
+        botGameOver
+    ) return;
+
+    const config =
+        BOT_DIFFICULTIES[selectedBotDifficulty];
+
+    const interval = 1000 / config.pps;
+
+    botInterval = setInterval(
+        executeBotTurn,
+        interval
+    );
+}
+
+// Reset Bot Engine
+
+function resetBotEngine() {
+
+    stopBotLoop();
+
+    botBoard = Array.from(
+        { length: ROWS },
+        () => Array(COLS).fill(0)
+    );
+
+    botBag = [];
+    botNextQueue = [];
+
+    botCurrentPiece = null;
+    botHeldPiece = null;
+
+    botCanHold = true;
+    botGameOver = false;
+
+    botLines = 0;
+    botCombo = -1;
+    botBackToBack = -1;
+
+    botPiecesPlaced = 0;
+
+    playerAttack = 0;
+    botAttack = 0;
+
+    playerIncoming = 0;
+    botIncoming = 0;
+
+    document.getElementById("bot-notification")
+        .textContent = "";
+}
+
+// Bot Game Over
+
+function endBotGame() {
+
+    botGameOver = true;
+
+    endBattleRound("player");
+}
+
+// Create Default Battle Records
+
+function createBattleRecords() {
+
+    const records = {};
+
+    const difficulties = [
+        "easy",
+        "normal",
+        "hard",
+        "expert",
+        "master",
+        "impossible"
+    ];
+
+    difficulties.forEach(difficulty => {
+
+        records[difficulty] = {
+
+            matches: 0,
+
+            wins: 0,
+
+            losses: 0,
+
+            roundsWon: 0,
+
+            roundsLost: 0
+
+        };
+    });
+
+    return records;
+}
+
+
+// Load Battle Records
+
+function loadBattleRecords() {
+
+    const defaults = createBattleRecords();
+
+    try {
+
+        const saved = JSON.parse(
+            localStorage.getItem(
+                BATTLE_RECORDS_KEY
+            )
+        );
+
+        if (!saved) return defaults;
+
+        for (const difficulty of Object.keys(defaults)) {
+
+            for (const field of Object.keys(
+                defaults[difficulty]
+            )) {
+
+                const value =
+                    saved[difficulty]?.[field];
+
+                if (
+                    Number.isSafeInteger(value) &&
+                    value >= 0
+                ) {
+
+                    defaults[difficulty][field] =
+                        value;
+                }
+            }
+        }
+
+        return defaults;
+
+    } catch (error) {
+
+        console.warn(
+            "Unable to load battle records:",
+            error
+        );
+
+        return defaults;
+    }
+}
+
+
+// Save Battle Records
+
+function saveBattleRecords() {
+
+    try {
+
+        localStorage.setItem(
+            BATTLE_RECORDS_KEY,
+            JSON.stringify(battleRecords)
+        );
+
+        return true;
+
+    } catch (error) {
+
+        console.warn(
+            "Unable to save battle records:",
+            error
+        );
+
+        return false;
+    }
+}
+
+// Record Completed Battle Match
+
+function recordBattleMatch(winner) {
+
+    if (
+        currentMode !== "bot" ||
+        !battleMatchOver ||
+        battleRecordSaved ||
+        !["player", "bot"].includes(winner)
+    ) return;
+
+    const record =
+        battleRecords[selectedBotDifficulty];
+
+    if (!record) return;
+
+    battleRecordSaved = true;
+
+    record.matches++;
+
+    if (winner === "player") {
+
+        record.wins++;
+
+    } else {
+
+        record.losses++;
+    }
+
+    record.roundsWon += playerWins;
+
+    record.roundsLost += botWins;
+
+    saveBattleRecords();
+
+    renderBattleRecords();
+}
+
+// Calculate Battle Win Rate
+
+function calculateWinRate(wins, matches) {
+
+    if (matches === 0) return "0%";
+
+    return (
+        (wins / matches) * 100
+    ).toFixed(1) + "%";
+}
+
+// Render Battle Records
+
+function renderBattleRecords() {
+
+    const tbody = document.getElementById(
+        "battle-records-body"
+    );
+
+    if (!tbody) return;
+
+    let totalMatches = 0;
+
+    let totalWins = 0;
+
+    let totalLosses = 0;
+
+    tbody.innerHTML = "";
+
+    for (
+        const [difficulty, record]
+        of Object.entries(battleRecords)
+    ) {
+
+        totalMatches += record.matches;
+
+        totalWins += record.wins;
+
+        totalLosses += record.losses;
+
+        const name =
+            difficulty.charAt(0).toUpperCase() +
+            difficulty.slice(1);
+
+        const row =
+            document.createElement("tr");
+
+        row.innerHTML = `
+
+            <td class="record-${difficulty}">
+                ${name}
+            </td>
+
+            <td>
+                ${record.matches}
+            </td>
+
+            <td class="record-win">
+                ${record.wins}
+            </td>
+
+            <td class="record-loss">
+                ${record.losses}
+            </td>
+
+            <td>
+                ${record.roundsWon} /
+                ${record.roundsLost}
+            </td>
+
+            <td>
+                ${calculateWinRate(
+                    record.wins,
+                    record.matches
+                )}
+            </td>
+
+        `;
+
+        tbody.appendChild(row);
+    }
+
+    document.getElementById("records-matches")
+        .textContent = totalMatches;
+
+    document.getElementById("records-wins")
+        .textContent = totalWins;
+
+    document.getElementById("records-losses")
+        .textContent = totalLosses;
+
+    document.getElementById("records-win-rate")
+        .textContent = calculateWinRate(
+            totalWins,
+            totalMatches
+        );
+}
+
+// Open Battle Records
+
+function openBattleRecords() {
+
+    renderBattleRecords();
+
+    const modal = document.getElementById(
+        "battle-records-modal"
+    );
+
+    if (!modal.open) {
+
+        modal.showModal();
+    }
+}
+
+
+// Close Battle Records
+
+function closeBattleRecords() {
+
+    document.getElementById(
+        "battle-records-modal"
+    ).close();
+}
+
+
+// Reset Battle Records
+
+function resetBattleRecords() {
+
+    const confirmed = confirm(
+        "Are you sure you want to reset " +
+        "all battle records?"
+    );
+
+    if (!confirmed) return;
+
+    battleRecords = createBattleRecords();
+
+    saveBattleRecords();
+
+    renderBattleRecords();
+}
+
+// Cancel Round Countdown
+function cancelBattleRoundTimer() {
+
+    clearInterval(battleRoundTimer);
+
+    battleRoundTimer = null;
+}
+
+
+// Start Next Battle Round
+
+function scheduleNextBattleRound() {
+
+    cancelBattleRoundTimer();
+
+    let remaining = BATTLE_ROUND_DELAY;
+
+    const roundDisplay =
+        document.getElementById("battle-round");
+
+    roundDisplay.textContent =
+        `NEXT ROUND IN ${remaining}`;
+
+    battleRoundTimer = setInterval(() => {
+
+        if (
+            currentMode !== "bot" ||
+            battleMatchOver ||
+            !isGameOver
+        ) {
+
+            cancelBattleRoundTimer();
+
+            return;
+        }
+
+        remaining--;
+
+        if (remaining <= 0) {
+
+            cancelBattleRoundTimer();
+
+            battleRound++;
+
+            startGame(true);
+
+            return;
+        }
+
+        roundDisplay.textContent =
+            `NEXT ROUND IN ${remaining}`;
+
+    }, 1000);
+}
+
+// Temporary Battle Round Ending
+
+function endBattleRound(winner) {
+
+    if (
+        currentMode !== "bot" ||
+        !gameRunning ||
+        battleMatchOver
+    ) return;
+
+    updatePPS();
+
+    gameRunning = false;
+    isPaused = false;
+    isGameOver = true;
+
+    battleRoundWinner = winner;
+
+    resetInputs();
+    resetLockState();
+
+    stopBotLoop();
+    stopModeTimer();
+
+    clearInterval(gameInterval);
+
+    gameInterval = null;
+
+    currentPiece = null;
+    botCurrentPiece = null;
+
+    const playerWon = winner === "player";
+
+    // Update round wins
+
+    if (playerWon) {
+
+        playerWins++;
+
+    } else {
+
+        botWins++;
+    }
+
+    // Check match completion
+
+    battleMatchOver =
+        playerWins >= BATTLE_WINS_REQUIRED ||
+        botWins >= BATTLE_WINS_REQUIRED;
+
+    document.getElementById("start-btn")
+        .textContent = battleMatchOver
+            ? "Play Again"
+            : "Restart Match";
+
+    document.getElementById("pause-btn")
+        .textContent = "Pause";
+
+    updateBattleStats();
+
+    render();
+    renderBot();
+
+    // Display round or match result
+
+    const message = battleMatchOver
+        ? (
+            playerWon
+                ? "MATCH WON!"
+                : "MATCH LOST!"
+        )
+        : (
+            playerWon
+                ? "ROUND WON!"
+                : "ROUND LOST!"
+        );
+
+    showNotification(
+        message,
+        playerWon ? "#22c55e" : "#ef4444"
+    );
+
+    document.getElementById("bot-notification")
+        .textContent = playerWon
+            ? "DEFEATED"
+            : "WINNER";
+
+    playSound(
+        playerWon
+            ? "perfectClear"
+            : "gameOver"
+    );
+
+    // End match or continue to next round
+
+    if (battleMatchOver) {
+
+        recordBattleMatch(winner);
+
+        document.getElementById("battle-round")
+            .textContent = "MATCH COMPLETE";
+
+    } else {
+
+        scheduleNextBattleRound();
+    }
+}
+
+
+// Stop Bot Game Loop
+
+function stopBotLoop() {
+
+    clearInterval(botInterval);
+
+    botInterval = null;
+}
 
 // Move Piece Left or Right
 function movePiece(direction) {
@@ -1541,11 +3922,31 @@ function lockPiece() {
         });
     });
     piecesPlaced++;
+
     updatePPS();
+
+    const previousLines = lines;
+
     clearLines(spin);
+
+    const clearedThisTurn =
+        lines > previousLines;
 
     if (checkModeObjective()) {
         return;
+    }
+
+    // Garbage rises only when no lines are cleared
+
+    if (
+        currentMode === "bot" &&
+        !clearedThisTurn
+    ) {
+
+        if (!processPlayerGarbage()) {
+
+            return;
+        }
     }
 
     canHold = true;
@@ -1739,6 +4140,24 @@ function clearLines(spin = null) {
         spin,
         perfectClear
     );
+
+        // Generate player battle attack
+
+    if (currentMode === "bot") {
+
+        const attack = calculateAttack(
+            cleared,
+            spin,
+            combo,
+            backToBack,
+            perfectClear
+        );
+
+        sendBattleAttack(
+            "player",
+            attack
+        );
+    }
 
     // Back-to-Back notification
 
@@ -1970,20 +4389,29 @@ function togglePause() {
     const pauseButton =
         document.getElementById("pause-btn");
 
-    if (isPaused) {
+if (isPaused) {
 
-        clearInterval(gameInterval);
-        cancelLockTimer();
+    clearInterval(gameInterval);
 
-        pauseButton.textContent = "Resume";
+    cancelLockTimer();
 
-    } else {
+    stopBotLoop();
 
-        pauseButton.textContent = "Pause";
+    pauseButton.textContent = "Resume";
 
-        startGameLoop();
-        updateLockDelay();
+} else {
+
+    pauseButton.textContent = "Pause";
+
+    startGameLoop();
+
+    updateLockDelay();
+
+    if (currentMode === "bot") {
+
+        startBotLoop();
     }
+}
 
     render();
 }
@@ -2251,6 +4679,12 @@ function checkModeObjective() {
 
 // Game Over
 function gameOver() {
+    if (currentMode === "bot" && gameRunning) {
+
+    endBattleRound("bot");
+
+    return;
+}   
     resetInputs();
     resetLockState();
     playSound("gameOver");
@@ -2286,6 +4720,45 @@ function gameOver() {
 
 // Draw Game Over Overlay
 function drawGameOver() {
+    if (currentMode === "bot") {
+
+    ctx.save();
+
+    ctx.fillStyle = "rgba(0, 0, 0, 0.85)";
+
+    ctx.fillRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+
+    const playerWon =
+    battleRoundWinner === "player";
+    ctx.fillStyle = playerWon
+        ? "#22c55e"
+        : "#ef4444";
+
+    ctx.font = "bold 20px Arial";
+
+    ctx.textAlign = "center";
+
+ctx.fillText(
+    battleMatchOver ? "MATCH" : "ROUND",
+    canvas.width / 2,
+    canvas.height / 2 - 15
+);
+
+ctx.fillText(
+    playerWon ? "WON!" : "LOST!",
+    canvas.width / 2,
+    canvas.height / 2 + 10
+);
+
+    ctx.restore();
+
+    return;
+}
     ctx.fillStyle = "rgba(0, 0, 0, 0.8)";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -2966,6 +5439,14 @@ function saveSettingsForm() {
 // Keyboard Press Controls
 document.addEventListener("keydown", (event) => {
 
+    if (
+    document.getElementById(
+        "battle-records-modal"
+    )?.open
+) {
+
+    return;
+}
     // Settings Key Binding Mode
         if (settingsOpen) {
 
@@ -3022,24 +5503,34 @@ document.addEventListener("keydown", (event) => {
 
         return;
     }
-        // Main Menu keybind
 
-    if (event.code === settings.keys.mainMenu) {
+// Main Menu keybind
 
-        if (settingsOpen) return;
+        if (event.code === settings.keys.mainMenu) {
 
-        if (document.getElementById("game-screen").hidden) {
+            if (settingsOpen) return;
+
+            event.preventDefault();
+
+            if (event.repeat) return;
+
+            if (!document.getElementById("bot-menu").hidden) {
+
+                closeBotMenu();
+
+                return;
+            }
+
+            if (document.getElementById("game-screen").hidden) {
+                return;
+            }
+
+            returnToMenu();
+
             return;
         }
 
-        event.preventDefault();
 
-        if (event.repeat) return;
-
-        returnToMenu();
-
-        return;
-    }
         if (!Object.values(settings.keys).includes(event.code)) {
         return;
             }
@@ -3396,16 +5887,36 @@ function updateModeDisplay() {
     const isSprint = currentMode === "sprint";
     const isBlitz = currentMode === "blitz";
     const isCombo = currentMode === "combo";
+    const isBot = currentMode === "bot";
 
     const panels = {
-        "score-panel": isSprint || isCombo,
-        "high-score-panel": isSprint || isCombo,
-        "level-panel": isSprint || isBlitz || isCombo,
+
+        "score-panel":
+            isSprint || isCombo || isBot,
+
+        "high-score-panel":
+            isSprint || isCombo || isBot,
+
+        "level-panel":
+            isSprint || isBlitz || isCombo || isBot,
+
         "sprint-stats": !isSprint,
+
         "sprint-progress-container": !isSprint,
+
         "blitz-stats": !isBlitz,
+
         "blitz-progress-container": !isBlitz,
-        "combo-stats": !isCombo
+
+        "combo-stats": !isCombo,
+
+        "battle-header": !isBot,
+
+        "bot-area": !isBot,
+
+        "player-board-label": !isBot,
+
+        "player-battle-stats": !isBot
     };
 
     Object.entries(panels).forEach(([id, hidden]) => {
@@ -3418,16 +5929,17 @@ function updateModeDisplay() {
 
     });
 
-    const highScoreLabel = document.getElementById(
-        "high-score-label"
-    );
+    document.getElementById("battle-layout")
+        .classList.toggle("battle-active", isBot);
+
+    const highScoreLabel =
+        document.getElementById("high-score-label");
 
     if (highScoreLabel) {
 
         highScoreLabel.textContent = isBlitz
             ? "Best Score"
             : "High Score";
-
     }
 
     if (isSprint) {
@@ -3442,11 +5954,22 @@ function updateModeDisplay() {
         updateComboDisplay();
     }
 
+    if (isBot) {
+        updateBattleStats();
+        renderBot();
+    }
+
     updateStats();
 }
 
 // game mode select
 function selectGameMode(mode) {
+    if (mode === "bot") {
+
+        openBotMenu();
+
+        return;
+    }
 
     if (!GAME_MODES[mode]) return;
 
@@ -3469,6 +5992,134 @@ function selectGameMode(mode) {
     render();
 }
 
+function openBotMenu() {
+
+    document.getElementById("mode-menu").hidden = true;
+
+    document.getElementById("game-screen").hidden = true;
+
+    document.getElementById("bot-menu").hidden = false;
+
+    updateBotDifficultyDisplay();
+}
+
+function openBattleScreen() {
+
+    currentMode = "bot";
+
+    resetModeState();
+
+    playerWins = 0;
+    botWins = 0;
+    battleRound = 1;
+
+    cancelBattleRoundTimer();
+
+    battleMatchOver = false;
+    battleRoundWinner = null;
+
+    playerAttack = 0;
+    botAttack = 0;
+
+    playerIncoming = 0;
+    botIncoming = 0;
+
+    botLines = 0;
+    botCombo = -1;
+    botPiecesPlaced = 0;
+
+    botBoard = Array.from(
+        { length: ROWS },
+        () => Array(COLS).fill(0)
+    );
+
+    botCurrentPiece = null;
+    botHeldPiece = null;
+    botNextQueue = [];
+
+    document.getElementById("mode-menu")
+        .hidden = true;
+
+    document.getElementById("bot-menu")
+        .hidden = true;
+
+    document.getElementById("game-screen")
+        .hidden = false;
+
+    const modeName =
+        document.getElementById("current-mode-name");
+
+    modeName.textContent = "VS BOT";
+    modeName.style.color = "#ef4444";
+
+    document.getElementById("start-btn")
+        .textContent = "Start Battle";
+
+    updateModeDisplay();
+
+    render();
+    renderBot();
+    requestAnimationFrame(() => {
+
+    createGarbageIndicator(
+        canvas,
+        "player-garbage-indicator"
+    );
+
+    createGarbageIndicator(
+        botCanvas,
+        "bot-garbage-indicator"
+    );
+
+    updateBattleStats();
+});
+}
+
+
+function closeBotMenu() {
+
+    document.getElementById("bot-menu").hidden = true;
+
+    document.getElementById("mode-menu").hidden = false;
+}
+
+
+function selectBotDifficulty(difficulty) {
+
+    if (!BOT_DIFFICULTIES[difficulty]) {
+        return;
+    }
+
+    selectedBotDifficulty = difficulty;
+
+    updateBotDifficultyDisplay();
+}
+
+
+function updateBotDifficultyDisplay() {
+
+    const config =
+        BOT_DIFFICULTIES[selectedBotDifficulty];
+
+    document.querySelectorAll(".difficulty-card")
+        .forEach(card => {
+
+            card.classList.toggle(
+                "selected",
+                card.dataset.difficulty ===
+                    selectedBotDifficulty
+            );
+
+        });
+
+    const nameElement =
+        document.getElementById("selected-bot-name");
+
+    nameElement.textContent = config.name;
+
+    nameElement.style.color = config.color;
+}
+
 // return to menu
 function returnToMenu() {
 
@@ -3481,10 +6132,19 @@ function returnToMenu() {
         if (!confirmed) return;
     }
 
-    resetInputs();
-    resetLockState();
-    resetEffects();
-    resetModeState();
+stopBotLoop();
+
+cancelBattleRoundTimer();
+
+battleMatchOver = false;
+battleRoundWinner = null;
+
+resetInputs();
+resetLockState();
+resetEffects();
+resetModeState();
+
+resetBotEngine();
 
     clearInterval(gameInterval);
     gameInterval = null;
@@ -3530,10 +6190,42 @@ function returnToMenu() {
     document.getElementById("game-screen").hidden = true;
 
     document.getElementById("mode-menu").hidden = false;
+        // Hide garbage indicators
+
+    document.querySelectorAll(
+        ".garbage-indicator"
+    ).forEach(indicator => {
+
+        indicator.hidden = true;
+    });
 }
 
 // Start Game
-function startGame() {
+function startGame(continueBattle = false) {
+
+    stopBotLoop();
+
+    cancelBattleRoundTimer();
+
+    if (currentMode === "bot") {
+
+        resetBotEngine();
+
+        // Reset match only when starting
+        // or restarting the entire match
+
+        if (continueBattle !== true) {
+
+            playerWins = 0;
+            botWins = 0;
+            battleRound = 1;
+
+            battleRecordSaved = false;
+        }
+
+        battleMatchOver = false;
+        battleRoundWinner = null;
+    }
     piecesPlaced = 0;
     gameStartTime = performance.now();
     pauseStartTime = 0;
@@ -3582,8 +6274,25 @@ function startGame() {
     updateStats();
     updateModeDisplay();
     spawnPiece();
-    startGameLoop();
+
+startGameLoop();
+
+if (currentMode === "bot" && gameRunning) {
+
+    fillBotNextQueue();
+
+    spawnBotPiece();
+
+    startBotLoop();
+
+document.getElementById("start-btn")
+    .textContent = "Restart Match";
+}
+
+if (gameRunning) {
+
     startModeTimer();
+}
     render();
     if (audioContext) {
     audioContext.resume()
@@ -3856,3 +6565,67 @@ document.querySelectorAll(".mode-card").forEach(button => {
 
 document.getElementById("back-menu-btn")
     .addEventListener("click", returnToMenu);
+
+    // Bot difficulty selection
+
+document.querySelectorAll(".difficulty-card")
+    .forEach(button => {
+
+        button.addEventListener("click", () => {
+
+            selectBotDifficulty(
+                button.dataset.difficulty
+            );
+
+        });
+
+    });
+
+
+// Return to main menu
+document.getElementById("bot-back-btn")
+    .addEventListener("click", closeBotMenu);
+
+// Start battle
+document.getElementById("start-bot-btn")
+    .addEventListener("click", openBattleScreen);
+
+    // Battle Records Event Listeners
+
+function initializeBattleRecordsUI() {
+
+    document.getElementById(
+        "battle-records-btn"
+    ).addEventListener(
+        "click",
+        openBattleRecords
+    );
+
+    document.getElementById(
+        "close-battle-records-btn"
+    ).addEventListener(
+        "click",
+        closeBattleRecords
+    );
+
+    document.getElementById(
+        "reset-battle-records-btn"
+    ).addEventListener(
+        "click",
+        resetBattleRecords
+    );
+
+    renderBattleRecords();
+}
+
+if (document.readyState === "loading") {
+
+    document.addEventListener(
+        "DOMContentLoaded",
+        initializeBattleRecordsUI
+    );
+
+} else {
+
+    initializeBattleRecordsUI();
+}

@@ -1023,3 +1023,723 @@ button:active {
         letter-spacing: 0;
     }
 }
+/* ==============================
+   VS BOT MODE
+============================== */
+
+.bot-mode {
+    grid-column: 1 / -1;
+    border-color: #ef4444;
+}
+
+.bot-mode:hover {
+    border-color: #f87171;
+    box-shadow: 0 0 20px rgba(239, 68, 68, 0.2);
+}
+
+/* Bot difficulty menu */
+
+.bot-menu {
+    width: calc(100% - 30px);
+    max-width: 650px;
+    margin: 30px auto;
+    text-align: center;
+}
+
+.bot-menu-title {
+    color: #ef4444;
+    font-size: 30px;
+    font-weight: 900;
+    letter-spacing: 3px;
+    margin: 20px 0 10px;
+}
+
+.bot-menu-subtitle {
+    color: #94a3b8;
+    font-size: 14px;
+    margin-bottom: 25px;
+}
+
+.bot-back-btn {
+    display: block;
+    background: #1a2232;
+    color: #ffffff;
+    border: 1px solid #354158;
+    border-radius: 8px;
+    padding: 10px 15px;
+    cursor: pointer;
+}
+
+.bot-back-btn:hover {
+    background: #354158;
+}
+
+/* Difficulty grid */
+
+.bot-difficulty-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 15px;
+}
+
+.difficulty-card {
+    background: #1a2232;
+    border: 2px solid #354158;
+    border-radius: 12px;
+    padding: 25px 15px;
+    color: #ffffff;
+    cursor: pointer;
+    transition: 0.2s ease;
+}
+
+.difficulty-card h3 {
+    color: var(--difficulty-color);
+    font-size: 18px;
+    margin-bottom: 10px;
+}
+
+.difficulty-card strong {
+    display: block;
+    font-size: 25px;
+    margin-bottom: 10px;
+}
+
+.difficulty-card p {
+    color: #94a3b8;
+    font-size: 12px;
+}
+
+.difficulty-card:hover,
+.difficulty-card.selected {
+    border-color: var(--difficulty-color);
+    background: #222d40;
+    transform: translateY(-2px);
+}
+
+.difficulty-card.selected {
+    box-shadow: 0 0 15px
+        color-mix(
+            in srgb,
+            var(--difficulty-color) 20%,
+            transparent
+        );
+}
+
+/* Difficulty colors */
+
+.easy-bot {
+    --difficulty-color: #4ade80;
+}
+
+.normal-bot {
+    --difficulty-color: #60a5fa;
+}
+
+.hard-bot {
+    --difficulty-color: #facc15;
+}
+
+.expert-bot {
+    --difficulty-color: #fb923c;
+}
+
+.master-bot {
+    --difficulty-color: #c084fc;
+}
+
+.impossible-bot {
+    --difficulty-color: #ef4444;
+}
+
+/* Selected difficulty */
+
+#selected-bot-info {
+    margin-top: 25px;
+    padding: 15px;
+    background: #1a2232;
+    border-radius: 8px;
+    color: #94a3b8;
+}
+
+#selected-bot-name {
+    font-weight: bold;
+    color: #60a5fa;
+}
+
+/* Start battle button */
+
+#start-bot-btn {
+    width: 100%;
+    margin-top: 15px;
+    padding: 15px;
+    border: none;
+    border-radius: 8px;
+    background: #dc2626;
+    color: #ffffff;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+#start-bot-btn:hover {
+    background: #b91c1c;
+}
+
+/* Mobile layout */
+
+@media (max-width: 600px) {
+
+    .bot-difficulty-grid {
+        gap: 10px;
+    }
+
+    .difficulty-card {
+        padding: 18px 8px;
+    }
+
+    .difficulty-card h3 {
+        font-size: 14px;
+    }
+
+    .difficulty-card strong {
+        font-size: 20px;
+    }
+
+    .difficulty-card p {
+        font-size: 10px;
+    }
+
+    .bot-menu-title {
+        font-size: 24px;
+    }
+}
+
+/* ==============================
+   VS BOT DUAL BOARD
+============================== */
+
+#battle-layout {
+    width: 100%;
+}
+
+#battle-layout.battle-active {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 30px;
+    max-width: 1000px;
+    margin: 0 auto;
+}
+
+.battle-active .game-container {
+    width: auto;
+    max-width: none;
+    margin: 0;
+}
+
+/* Battle header */
+
+.battle-header {
+    max-width: 650px;
+    margin: 15px auto 25px;
+    text-align: center;
+}
+
+#battle-difficulty {
+    font-size: 22px;
+    font-weight: 900;
+    color: #ef4444;
+}
+
+#battle-target-pps {
+    color: #94a3b8;
+    font-size: 13px;
+    margin-top: 5px;
+}
+
+/* Scoreboard */
+
+.battle-scoreboard {
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    background: #1a2232;
+    border: 1px solid #354158;
+    border-radius: 12px;
+    padding: 15px;
+    margin-top: 15px;
+}
+
+.battle-scoreboard > div {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.battle-scoreboard span {
+    font-size: 12px;
+    font-weight: bold;
+}
+
+.battle-scoreboard strong {
+    font-size: 28px;
+}
+
+#player-wins {
+    color: #22d3ee;
+}
+
+#bot-wins {
+    color: #ef4444;
+}
+
+#battle-round {
+    color: #facc15;
+}
+
+.battle-round-info small {
+    color: #94a3b8;
+    font-size: 10px;
+}
+
+/* Board labels */
+
+.battle-board-label {
+    text-align: center;
+    font-size: 14px;
+    font-weight: 900;
+    letter-spacing: 2px;
+    margin-bottom: 10px;
+}
+
+.player-label {
+    color: #22d3ee;
+}
+
+.bot-label {
+    color: #ef4444;
+}
+
+/* Bot layout */
+
+.bot-area {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 12px;
+}
+
+.bot-left-panel,
+.bot-right-panel,
+#player-battle-stats {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.bot-left-panel,
+.bot-right-panel {
+    width: 110px;
+}
+
+.bot-game-board {
+    position: relative;
+}
+
+#bot-board {
+    display: block;
+    width: 96px;
+    height: 624px;
+    background: #080c14;
+    border: 1px solid #ef4444;
+    border-radius: 4px;
+}
+
+#bot-hold,
+#bot-next {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: auto;
+}
+
+#bot-notification {
+    position: absolute;
+    top: 35%;
+    width: 100%;
+    text-align: center;
+    font-size: 12px;
+    font-weight: bold;
+    pointer-events: none;
+    color: #ef4444;
+}
+
+/* Battle statistics */
+
+#player-attack,
+#bot-attack {
+    color: #fb923c;
+}
+
+#player-incoming,
+#bot-incoming {
+    color: #ef4444;
+}
+
+#player-battle-combo,
+#bot-combo {
+    color: #facc15;
+}
+
+#bot-pps {
+    color: #22d3ee;
+}
+
+/* Responsive battle layout */
+
+@media (max-width: 800px) {
+
+    #battle-layout.battle-active {
+        flex-wrap: wrap;
+        gap: 25px;
+    }
+
+    .bot-left-panel,
+    .bot-right-panel {
+        width: 80px;
+    }
+
+    #bot-board {
+        width: clamp(56px, 8.5dvh, 80px);
+        height: auto;
+        aspect-ratio: 4 / 26;
+    }
+
+    .battle-header {
+        width: calc(100% - 30px);
+    }
+
+    .battle-board-label {
+        font-size: 11px;
+    }
+}
+
+/* Battle Records Modal */
+
+#battle-records-modal {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+
+    width: min(680px, 92vw);
+    height: fit-content;
+    max-height: 90vh;
+
+    padding: 0;
+
+    border: 1px solid #334155;
+    border-radius: 12px;
+
+    background: #111827;
+    color: #f8fafc;
+
+    box-sizing: border-box;
+    overflow-y: auto;
+}
+
+#battle-records-modal::backdrop {
+
+    background: rgba(0, 0, 0, 0.8);
+    backdrop-filter: blur(5px);
+}
+
+.battle-records-content {
+
+    padding: 24px;
+}
+
+.battle-records-content h2 {
+
+    text-align: center;
+    letter-spacing: 3px;
+    margin-bottom: 24px;
+}
+
+.battle-records-summary {
+
+    display: grid;
+
+    grid-template-columns:
+        repeat(4, 1fr);
+
+    gap: 10px;
+
+    margin-bottom: 24px;
+}
+
+.battle-records-summary > div {
+
+    padding: 14px 8px;
+
+    background: #1e293b;
+
+    border-radius: 8px;
+
+    text-align: center;
+}
+
+.battle-records-summary span {
+
+    display: block;
+
+    color: #94a3b8;
+
+    font-size: 11px;
+
+    margin-bottom: 8px;
+}
+
+.battle-records-summary strong {
+
+    font-size: 24px;
+}
+
+#records-wins {
+
+    color: #22c55e;
+}
+
+#records-losses {
+
+    color: #ef4444;
+}
+
+.battle-records-table-wrapper {
+
+    overflow-x: auto;
+}
+
+.battle-records-table {
+
+    width: 100%;
+
+    border-collapse: collapse;
+
+    white-space: nowrap;
+}
+
+.battle-records-table th,
+.battle-records-table td {
+
+    padding: 12px 8px;
+
+    border-bottom: 1px solid #334155;
+
+    text-align: center;
+
+    font-size: 13px;
+}
+
+.battle-records-table th {
+
+    color: #94a3b8;
+}
+
+.battle-records-table td:first-child,
+.battle-records-table th:first-child {
+
+    text-align: left;
+}
+
+.record-easy {
+
+    color: #4ade80;
+}
+
+.record-normal {
+
+    color: #60a5fa;
+}
+
+.record-hard {
+
+    color: #eab308;
+}
+
+.record-expert {
+
+    color: #fb923c;
+}
+
+.record-master {
+
+    color: #c084fc;
+}
+
+.record-impossible {
+
+    color: #ef4444;
+}
+
+.record-win {
+
+    color: #4ade80;
+}
+
+.record-loss {
+
+    color: #f87171;
+}
+
+.battle-records-actions {
+
+    display: flex;
+
+    justify-content: space-between;
+
+    gap: 12px;
+
+    margin-top: 24px;
+}
+
+.battle-records-actions button {
+
+    padding: 12px 20px;
+
+    border: 1px solid #475569;
+
+    border-radius: 6px;
+
+    background: #1e293b;
+
+    color: white;
+
+    cursor: pointer;
+}
+
+.battle-records-actions button:hover {
+
+    background: #334155;
+}
+
+#reset-battle-records-btn {
+
+    color: #f87171;
+}
+
+@media (max-width: 600px) {
+
+    .battle-records-summary {
+
+        grid-template-columns:
+            repeat(2, 1fr);
+    }
+
+    .battle-records-content {
+
+        padding: 16px;
+    }
+}
+
+/* Battle Records Button */
+
+#battle-records-btn {
+    display: block;
+    width: 100%;
+    max-width: 320px;
+
+    margin: 12px auto;
+    padding: 12px 20px;
+
+    background: #1e293b;
+    color: #f8fafc;
+
+    border: 1px solid #475569;
+    border-radius: 8px;
+
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 2px;
+
+    cursor: pointer;
+    transition: 0.2s ease;
+}
+
+#battle-records-btn:hover {
+    background: #334155;
+    border-color: #22d3ee;
+    color: #22d3ee;
+}
+
+/* Incoming Garbage Indicator */
+
+.garbage-board-wrapper {
+    position: relative;
+    display: inline-flex;
+    width: fit-content;
+    height: fit-content;
+    overflow: visible !important;
+    padding-right: 16px;
+}
+
+.garbage-indicator {
+    position: absolute;
+
+    top: 0;
+    bottom: 0;
+    right: 0;
+
+    width: 10px;
+
+    background: #334155;
+
+    border: 1px solid #475569;
+    border-radius: 3px;
+
+    z-index: 20;
+
+    overflow: visible;
+    pointer-events: none;
+}
+
+.garbage-indicator-fill {
+    position: absolute;
+
+    bottom: 0;
+    left: 0;
+
+    width: 100%;
+    height: 0%;
+
+    background: #ef4444;
+
+    border-radius: 2px;
+
+    box-shadow: 0 0 8px
+        rgba(239, 68, 68, 0.4);
+
+    transition:
+        height 0.15s ease,
+        background 0.15s ease;
+}
+
+.garbage-indicator-count {
+    position: absolute;
+
+    left: 50%;
+    bottom: calc(100% + 8px);
+
+    transform: translateX(-50%);
+
+    font-size: 11px;
+    font-weight: bold;
+
+    line-height: 1;
+
+    color: #ef4444;
+}
+
+.garbage-indicator[hidden] {
+    display: none;
+}
