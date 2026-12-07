@@ -119,6 +119,20 @@ const I_KICKS = {
     "0>3": [[0,0], [-1,0], [2,0], [-1,2], [2,-1]]
 };
 
+// Custom 180-degree wall kicks
+
+const ROTATION_180_KICKS = [
+    [0, 0],
+    [0, 1],
+    [1, 0],
+    [-1, 0],
+    [1, 1],
+    [-1, 1],
+    [0, -1],
+    [2, 0],
+    [-2, 0],
+    [0, 2]
+];
 
 // Tetromino Colors
 const COLORS = {
@@ -250,6 +264,7 @@ const DEFAULT_SETTINGS = {
         softDrop: "ArrowDown",
         rotateCW: "ArrowUp",
         rotateCCW: "KeyZ",
+        rotate180: "KeyA",
         hardDrop: "Space",
         hold: "KeyC",
         pause: "KeyP",
@@ -1247,6 +1262,70 @@ function rotatePiece(direction = 1) {
             currentPiece.y = newY;
             currentPiece.rotation = newRotation;
             lastActionWasRotation = true;
+            playSound("rotate");
+
+            updateLockDelay(wasGrounded);
+
+            break;
+        }
+    }
+
+    render();
+}
+
+function rotate180() {
+
+    if (
+        !gameRunning ||
+        isPaused ||
+        !currentPiece ||
+        settingsOpen
+    ) {
+        return;
+    }
+
+    // O-piece does not need rotation
+
+    if (currentPiece.type === "O") {
+        return;
+    }
+
+    const wasGrounded = isGrounded();
+
+    // Rotate the matrix by 180 degrees
+
+    const rotatedShape = currentPiece.shape
+        .slice()
+        .reverse()
+        .map(row => row.slice().reverse());
+
+    const newRotation =
+        (currentPiece.rotation + 2) % 4;
+
+    // Test wall kicks
+
+    for (const [kickX, kickY] of ROTATION_180_KICKS) {
+
+        const newX = currentPiece.x + kickX;
+        const newY = currentPiece.y - kickY;
+
+        if (
+            isValidMove(
+                rotatedShape,
+                newX,
+                newY
+            )
+        ) {
+
+            currentPiece.shape = rotatedShape;
+
+            currentPiece.x = newX;
+            currentPiece.y = newY;
+
+            currentPiece.rotation = newRotation;
+
+            lastActionWasRotation = true;
+
             playSound("rotate");
 
             updateLockDelay(wasGrounded);
@@ -2687,6 +2766,7 @@ function updateControlsDisplay() {
         <p>
             ${formatKey(keys.rotateCW)}: Rotate CW |
             ${formatKey(keys.rotateCCW)}: Rotate CCW
+            ${formatKey(settings.keys.rotate180)}: Rotate 180°
         </p>
 
         <p>
@@ -2707,6 +2787,7 @@ const KEY_LABELS = {
     softDrop: "Soft Drop",
     rotateCW: "Rotate Clockwise",
     rotateCCW: "Rotate Counterclockwise",
+    rotate180: "Rotate 180°",
     hardDrop: "Hard Drop",
     hold: "Hold Piece",
     pause: "Pause Game",
@@ -3026,6 +3107,10 @@ document.addEventListener("keydown", (event) => {
 
         case keys.rotateCCW:
             rotatePiece(-1);
+            break;
+
+        case settings.keys.rotate180:
+            rotate180();
             break;
 
         case keys.hardDrop:
